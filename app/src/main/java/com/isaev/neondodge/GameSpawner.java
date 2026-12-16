@@ -322,16 +322,20 @@ abstract class GameSpawner extends GameAudio {
     }
 
     void spawnPickup(int kind) {
+        spawnPickup(kind, false);
+    }
+
+    void spawnPickup(int kind, boolean classicFirstShield) {
         Pickup p = new Pickup();
         p.kind = kind;
         switch (kind) {
             case P_HEART:
                 p.r = 27f;
-                p.vy = 250f;
+                p.vy = RecoveryTiming.HEART_FALL_SPEED;
                 break;
             case P_SHIELD:
                 p.r = 29f;
-                p.vy = 260f;
+                p.vy = RecoveryTiming.SHIELD_FALL_SPEED;
                 break;
             case P_MAGNET:
             case P_SLOW:
@@ -346,7 +350,10 @@ abstract class GameSpawner extends GameAudio {
                 p.vy = 300f + difficulty * 130f;
                 break;
         }
-        p.x = p.r + 40f + pickupRnd.nextFloat() * (W - 2f * p.r - 80f);
+        float min = p.r + 40f;
+        float max = W - min;
+        float placement = min + pickupRnd.nextFloat() * (max - min);
+        p.x = classicFirstShield ? RecoveryTiming.earlyShieldX(px, min, max, placement) : placement;
         p.y = -p.r - 40f;
         p.rot = pickupRnd.nextFloat() * 360f;
         pickups.add(p);
@@ -733,9 +740,10 @@ abstract class GameSpawner extends GameAudio {
 
         spawnTimer = 1.0f;
         coinTimer = 2.0f;
-        heartTimer = 18f;
+        heartTimer = RecoveryTiming.FIRST_HEART;
         trailTimer = 0f;
-        specialTimer = 12f + gameRnd.nextFloat() * 6f;
+        specialTimer = RecoveryTiming.initialSpecial(gameRnd.nextFloat());
+        firstSpecialPending = true;
         runEventKind = RE_NONE;
         runEventLeft = 0f;
         runEventTimer = 0f;

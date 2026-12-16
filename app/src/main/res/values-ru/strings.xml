@@ -76,7 +76,7 @@
     <string name="mode_hardcore">Хардкор</string>
     <string name="mode_zen">Дзен</string>
     <string name="mode_classic_hint">Три жизни, сложность растёт</string>
-    <string name="mode_hardcore_hint">Одна жизнь, без сердец, множитель x2</string>
+    <string name="mode_hardcore_hint">Одна жизнь (1/1), без сердец, очки ×2</string>
     <string name="mode_zen_hint">Без проигрыша и без неона за очки</string>
 
     <string name="ast_green">Зелёный</string>
@@ -180,8 +180,8 @@
     <string name="workshop_magnet_radius_step">+%1$d%% к радиусу магнита</string>
     <string name="workshop_emergency_phase">Аварийный сдвиг</string>
     <string name="workshop_emergency_phase_step">%1$s с фазы при смертельном ударе</string>
-    <string name="workshop_second_wind">Второе дыхание</string>
-    <string name="workshop_second_wind_step">+%1$d%% к частоте сердец при ранении</string>
+    <string name="workshop_second_wind">Восстановление</string>
+    <string name="workshop_second_wind_step">+%1$d%% к частоте сердец при неполном здоровье</string>
     <string name="workshop_conduit_boost">Перегрузка узлов</string>
     <string name="workshop_conduit_boost_step">+%1$d%% урона и очков на боссе</string>
     <string name="workshop_essence_boost">Жатва эссенции</string>

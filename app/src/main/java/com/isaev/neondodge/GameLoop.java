@@ -414,32 +414,7 @@ abstract class GameLoop extends GameSpawner {
             coinTimer = 3.0f + pickupRnd.nextFloat() * 2.6f;
         }
 
-        if (lives < maxLives) {
-            heartTimer -= dt * progress.secondWindRateScale();
-            if (heartTimer <= 0f) {
-                spawnPickup(P_HEART);
-                heartTimer = 24f;
-            }
-        }
-
-        specialTimer -= dt;
-        if (specialTimer <= 0f && elapsed > 3f) {
-            float v = pickupRnd.nextFloat();
-            if (v < 0.20f) {
-                spawnPickup(P_SHIELD);
-            } else if (v < 0.38f) {
-                spawnPickup(P_MAGNET);
-            } else if (v < 0.56f) {
-                spawnPickup(P_SLOW);
-            } else if (v < 0.72f) {
-                spawnPickup(P_BOMB);
-            } else if (v < 0.87f) {
-                spawnPickup(P_PHASE);
-            } else {
-                spawnPickup(P_DOUBLE);
-            }
-            specialTimer = 15f + pickupRnd.nextFloat() * 9f;
-        }
+        updateRecoveryPickups(dt);
 
         updateObstacles(dt);
         updateBossMechanics(sdt);
@@ -455,6 +430,33 @@ abstract class GameLoop extends GameSpawner {
             saveTimer = 5f;
             progress.saveStats();
         }
+    }
+
+    void updateRecoveryPickups(float dt) {
+        if (lives > 0 && lives < maxLives && maxLives > 1) {
+            heartTimer = RecoveryTiming.advanceHeart(heartTimer, dt, lives, maxLives,
+                    progress.secondWindRateScale());
+            if (heartTimer <= 0f) {
+                spawnPickup(P_HEART);
+                heartTimer = RecoveryTiming.NEXT_HEART;
+            }
+        }
+
+        specialTimer -= dt;
+        if (specialTimer > 0f || elapsed <= 3f) return;
+        // Replace one existing special slot rather than adding loot or a new timer.
+        float roll = pickupRnd.nextFloat();
+        boolean classicFirstShield = firstSpecialPending && mode == Progress.MODE_CLASSIC;
+        firstSpecialPending = false;
+        int kind;
+        if (classicFirstShield || roll < .20f) kind = P_SHIELD;
+        else if (roll < .38f) kind = P_MAGNET;
+        else if (roll < .56f) kind = P_SLOW;
+        else if (roll < .72f) kind = P_BOMB;
+        else if (roll < .87f) kind = P_PHASE;
+        else kind = P_DOUBLE;
+        spawnPickup(kind, classicFirstShield);
+        specialTimer = RecoveryTiming.nextSpecial(pickupRnd.nextFloat());
     }
 
     /** Runs a short late-game pattern every 45 seconds after the pressure ramp. */

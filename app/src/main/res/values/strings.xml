@@ -76,7 +76,7 @@
     <string name="mode_hardcore">Hardcore</string>
     <string name="mode_zen">Zen</string>
     <string name="mode_classic_hint">Three lives, rising difficulty</string>
-    <string name="mode_hardcore_hint">One life, no hearts, x2 multiplier</string>
+    <string name="mode_hardcore_hint">One life (1/1), no hearts, x2 score</string>
     <string name="mode_zen_hint">No game over, no neon for score</string>
 
     <string name="ast_green">Green</string>
@@ -180,8 +180,8 @@
     <string name="workshop_magnet_radius_step">+%1$d%% magnet reach</string>
     <string name="workshop_emergency_phase">Emergency Shift</string>
     <string name="workshop_emergency_phase_step">%1$s s invuln on fatal hit</string>
-    <string name="workshop_second_wind">Second Wind</string>
-    <string name="workshop_second_wind_step">+%1$d%% heart spawn rate when low</string>
+    <string name="workshop_second_wind">Heart recovery</string>
+    <string name="workshop_second_wind_step">+%1$d%% heart spawn rate below full HP</string>
     <string name="workshop_conduit_boost">Conduit Surge</string>
     <string name="workshop_conduit_boost_step">+%1$d%% boss damage &amp; score</string>
     <string name="workshop_essence_boost">Essence Extractor</string>

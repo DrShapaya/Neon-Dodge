@@ -305,6 +305,7 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     int profileReturn;
     float spawnPauseTimer;
     float specialTimer;
+    boolean firstSpecialPending;
     float checkTimer;
     float saveTimer;
     // Поздние события: kind активного события, left — остаток, timer — до следующего.
