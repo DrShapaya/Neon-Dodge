@@ -207,22 +207,30 @@ abstract class GameRenderer extends GameLoop {
             pStroke.setStyle(Paint.Style.FILL);
         }
 
-        // 2. Предупреждающая полоса тарана (Striker)
-        if (bossDashWarnTimer > 0f) {
-            float a = 0.5f + 0.5f * (float) Math.sin(time * 24f);
-            float laneW = 140f;
-            float topY = bossStopY();
-            pFill.setColor(withAlpha(C_ORANGE, (int) (40f * a)));
-            c.drawRect(bossDashX - laneW / 2f, topY, bossDashX + laneW / 2f, worldH, pFill);
-
-            strokeStyle(C_ORANGE, 4f);
-            pStroke.setAlpha((int) (200f * a));
-            c.drawLine(bossDashX - laneW / 2f, topY, bossDashX - laneW / 2f, worldH, pStroke);
-            c.drawLine(bossDashX + laneW / 2f, topY, bossDashX + laneW / 2f, worldH, pStroke);
+        if (bossDashWarnTimer > 0f || bossDashTimer > 0f) {
+            for (Obs obstacle : obstacles) {
+                if (!obstacle.boss) continue;
+                float radius = ApexCharge.radius(obstacle.r, PLAYER_R);
+                if (bossDashWarnTimer > 0f) {
+                    tmpRect.set(bossDashX - radius, bossDashStartY - radius,
+                            bossDashX + radius, bossDashTargetY + radius);
+                    pFill.setColor(withAlpha(C_ORANGE, 30));
+                    c.drawRoundRect(tmpRect, radius, radius, pFill);
+                    strokeStyle(C_ORANGE, 5f);
+                    c.drawRoundRect(tmpRect, radius, radius, pStroke);
+                } else {
+                    strokeStyle(C_ORANGE, 5f);
+                    c.drawCircle(obstacle.x, obstacle.y, radius, pStroke);
+                }
+                strokeReset();
+                break;
+            }
+        }
+        if (apexRecoveryTimer > 0f && apexRecoveryConduit != null && !apexRecoveryConduit.active) {
+            BossConduit conduit = apexRecoveryConduit;
+            strokeStyle(C_CYAN, 5f);
+            c.drawCircle(conduit.x, conduit.y, conduit.r + PLAYER_R, pStroke);
             strokeReset();
-
-            float arrowY = ((time * 600f) % (worldH - topY - 100f)) + topY + 40f;
-            textC(c, "▼ ▼ ▼", bossDashX, arrowY, 28f, C_ORANGE, tfBlack, Paint.Align.CENTER);
         }
     }
 

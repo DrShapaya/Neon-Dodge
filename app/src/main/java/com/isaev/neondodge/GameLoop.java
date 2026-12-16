@@ -442,7 +442,9 @@ abstract class GameLoop extends GameSpawner {
         }
 
         updateObstacles(dt);
+        if (state != ST_PLAY) return;
         updateBossMechanics(sdt);
+        if (state != ST_PLAY) return;
         updatePickups(dt);
 
         checkTimer -= dt;
@@ -706,9 +708,15 @@ abstract class GameLoop extends GameSpawner {
                 }
             }
 
-            if (phaseTimer <= 0f && invuln <= 0f && state == ST_PLAY) {
-                float rr = o.r * 0.80f + PLAYER_R * 0.80f;
-                if (dist2(o.x, o.y, px, py) < rr * rr) {
+            float rr = o.r * 0.80f + PLAYER_R * 0.80f;
+            boolean touchesBody = dist2(o.x, o.y, px, py) < rr * rr;
+            boolean apex = o.boss && bossKind == BOSS_KIND_STRIKER;
+            boolean ramActive = apex && bossDashTimer > 0f;
+            boolean repeatBody = apex && apexBodyLatched;
+            if (apex && !ramActive) apexBodyLatched = touchesBody;
+            if (!ramActive && !repeatBody
+                    && phaseTimer <= 0f && invuln <= 0f && state == ST_PLAY) {
+                if (touchesBody) {
                     boolean survivesShield = (o.type == T_ARMOR || o.boss)
                             && shieldCharges > 0 && !zenMode;
                     if (o.type == T_ARMOR && survivesShield) {
@@ -814,7 +822,7 @@ abstract class GameLoop extends GameSpawner {
             boss.bounceFlash = Math.max(boss.bounceFlash, 0.6f);
         } else {
             bossWobble = 0f;
-            if (bossDashTimer <= 0f) {
+            if (bossDashTimer <= 0f && bossDashWarnTimer <= 0f && apexRecoveryTimer <= 0f) {
                 boss.x = clamp(boss.x + (float) Math.sin(time * 0.85f + boss.bossStage) * (110f + boss.bossStage * 15f) * dt,
                         boss.r + 30f, W - boss.r - 30f);
             }
@@ -850,6 +858,7 @@ abstract class GameLoop extends GameSpawner {
             shake = 28f;
             flash = 0.45f;
             bossHp--;
+            cancelApexCharge(boss);
             bossStunTimer = 1.15f + progress.conduitStunBonus();
             explode(boss.x, boss.y, 50, boss.color);
             addScorePop(boss.x, boss.y + 40f, sBossConduitLinked, C_GOLD);
@@ -873,7 +882,7 @@ abstract class GameLoop extends GameSpawner {
         }
 
         // 4. Обновление снарядов босса
-        updateBossProjectiles(boss, dt);
+        if (state == ST_PLAY) updateBossProjectiles(boss, dt);
     }
 
     void updateBossAttacks(Obs boss, float dt) {
@@ -949,49 +958,8 @@ abstract class GameLoop extends GameSpawner {
                 }
                 break;
 
-            case BOSS_KIND_STRIKER: // Тараны + дуговые лезвия
-                if (bossDashTimer > 0f) {
-                    bossDashTimer -= dt;
-                    boss.x = bossDashX;
-                    float dashProgress = 1f - bossDashTimer / 0.65f;
-                    if (dashProgress < 0.5f) {
-                        boss.y = bossDashStartY + (bossDashTargetY - bossDashStartY) * (dashProgress * 2f);
-                    } else {
-                        boss.y = bossDashTargetY - (bossDashTargetY - bossDashStartY) * ((dashProgress - 0.5f) * 2f);
-                    }
-                    if (dist2(boss.x, boss.y, px, py) < (boss.r + PLAYER_R) * (boss.r + PLAYER_R)) {
-                        hit(boss);
-                    }
-                } else if (bossDashWarnTimer > 0f) {
-                    bossDashWarnTimer -= dt;
-                    if (bossDashWarnTimer <= 0f) {
-                        bossDashTimer = 0.65f;
-                        boss.x = bossDashX;
-                        bossDashStartY = boss.y;
-                        bossDashTargetY = groundY() - 40f;
-                        playSound(sndHit, 1.4f);
-                        shake = 26f;
-                    }
-                } else {
-                    boss.bossShotTimer -= dt;
-                    if (boss.bossShotTimer <= 0f) {
-                        bossDashWarnTimer = 0.9f;
-                        bossDashX = px;
-                        boss.bossShotTimer = 3.2f;
-
-                        for (int side = -1; side <= 1; side += 2) {
-                            BossBullet b = new BossBullet();
-                            b.x = boss.x;
-                            b.y = boss.y + boss.r * 0.6f;
-                            b.vx = side * 280f;
-                            b.vy = 260f;
-                            b.r = 20f;
-                            b.color = C_ORANGE;
-                            b.kind = BULLET_REFLECTABLE;
-                            bossBullets.add(b);
-                        }
-                    }
-                }
+            case BOSS_KIND_STRIKER:
+                updateApexCharge(boss, dt);
                 break;
 
             case BOSS_KIND_NEXUS: // Комбинированный бой
@@ -1019,6 +987,74 @@ abstract class GameLoop extends GameSpawner {
         }
     }
 
+    void updateApexCharge(Obs boss, float dt) {
+        if (bossDashTimer > 0f) {
+            float before = ApexCharge.fraction(bossDashTimer);
+            bossDashTimer = Math.max(0f, bossDashTimer - dt);
+            float after = ApexCharge.fraction(bossDashTimer);
+            boss.x = bossDashX;
+            boss.y = ApexCharge.centerY(bossDashStartY, bossDashTargetY, after);
+            if (!apexRamContact && ApexCharge.sweptHit(px, py, bossDashX, bossDashStartY,
+                    bossDashTargetY, ApexCharge.radius(boss.r, PLAYER_R), before, after)) {
+                // One episode for both legs, even when phase/iframes block it.
+                apexRamContact = apexBodyLatched = true;
+                if (state == ST_PLAY && phaseTimer <= 0f && invuln <= 0f) hit(boss);
+                if (state != ST_PLAY) return;
+            }
+            if (bossDashTimer == 0f && !apexRamContact) {
+                apexRecoveryTimer = ApexCharge.RECOVERY;
+                float nearest = Float.POSITIVE_INFINITY;
+                for (BossConduit conduit : bossConduits) {
+                    float d = dist2(px, py, conduit.x, conduit.y);
+                    if (!conduit.active && d < nearest) {
+                        nearest = d;
+                        apexRecoveryConduit = conduit;
+                    }
+                }
+            }
+            return;
+        }
+        if (bossDashWarnTimer > 0f) {
+            bossDashWarnTimer = Math.max(0f, bossDashWarnTimer - dt);
+            if (bossDashWarnTimer == 0f) {
+                bossDashTimer = ApexCharge.DASH;
+                boss.x = bossDashX;
+                boss.y = bossDashStartY;
+                float radius = ApexCharge.radius(boss.r, PLAYER_R);
+                apexRamContact = apexBodyLatched
+                        && dist2(px, py, bossDashX, bossDashStartY) < radius * radius;
+                playSound(sndHit, 1.4f);
+                shake = 26f;
+            }
+            return;
+        }
+
+        boss.bossShotTimer -= dt;
+        if (apexRecoveryTimer > 0f) {
+            apexRecoveryTimer = Math.max(0f, apexRecoveryTimer - dt);
+            if (apexRecoveryTimer == 0f) apexRecoveryConduit = null;
+            return; // Recovery consumes the existing idle cooldown, not extra time.
+        }
+        if (boss.bossShotTimer > 0f) return;
+
+        bossDashWarnTimer = ApexCharge.WINDUP;
+        bossDashX = clamp(px, boss.r + 8f, W - boss.r - 8f);
+        bossDashStartY = boss.y;
+        bossDashTargetY = ApexCharge.target(boss.y, groundY());
+        boss.bossShotTimer = ApexCharge.IDLE;
+        for (int side = -1; side <= 1; side += 2) {
+            BossBullet b = new BossBullet();
+            b.x = boss.x;
+            b.y = boss.y + boss.r * .6f;
+            b.vx = side * 280f;
+            b.vy = 260f;
+            b.r = 20f;
+            b.color = C_ORANGE;
+            b.kind = BULLET_REFLECTABLE;
+            bossBullets.add(b);
+        }
+    }
+
     void updateBossProjectiles(Obs boss, float dt) {
         for (int i = bossBullets.size() - 1; i >= 0; i--) {
             BossBullet b = bossBullets.get(i);
@@ -1043,6 +1079,7 @@ abstract class GameLoop extends GameSpawner {
 
                 if (dist2(b.x, b.y, boss.x, boss.y) <= (boss.r + b.r) * (boss.r + b.r)) {
                     bossBullets.remove(i);
+                    cancelApexCharge(boss);
                     bossStunTimer = Math.max(bossStunTimer, 0.8f);
                     explode(boss.x, boss.y, 28, C_MINT);
                     playSound(sndHit, 1.2f);

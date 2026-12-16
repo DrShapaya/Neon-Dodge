@@ -154,6 +154,9 @@ abstract class GameSpawner extends GameAudio {
         bossLaserFireTimer = 0f;
         bossDashWarnTimer = 0f;
         bossDashTimer = 0f;
+        apexRamContact = apexBodyLatched = false;
+        apexRecoveryTimer = 0f;
+        apexRecoveryConduit = null;
         bossSlowMoTimer = 0f;
         bossDeathPhase = 0;
         bossDeathTimer = 0f;
@@ -193,6 +196,9 @@ abstract class GameSpawner extends GameAudio {
         bossLaserFireTimer = 0f;
         bossDashWarnTimer = 0f;
         bossDashTimer = 0f;
+        apexRamContact = apexBodyLatched = false;
+        apexRecoveryTimer = 0f;
+        apexRecoveryConduit = null;
         bossSpiralTimer = 0f;
         bossSpiralAngle = 0f;
         bossDeathPhase = 0;
@@ -961,6 +967,19 @@ abstract class GameSpawner extends GameAudio {
                     tfBlack, Paint.Align.CENTER);
         }
     }
+    /** Cancel movement and its telegraph immediately; caller owns the stun duration. */
+    void cancelApexCharge(Obs boss) {
+        if (bossKind != BOSS_KIND_STRIKER) return;
+        if (bossDashTimer > 0f) boss.y = bossDashStartY;
+        if (bossDashWarnTimer > 0f || bossDashTimer > 0f) {
+            apexBodyLatched = true;
+            boss.bossShotTimer = Math.max(boss.bossShotTimer, ApexCharge.RECOVERY);
+        }
+        bossDashWarnTimer = bossDashTimer = apexRecoveryTimer = 0f;
+        apexRamContact = false;
+        apexRecoveryConduit = null;
+    }
+
     void resolveBomb(float bx, float by) {
         int cleared = 0;
         for (int i = obstacles.size() - 1; i >= 0; i--) {
@@ -968,6 +987,7 @@ abstract class GameSpawner extends GameAudio {
             if (o.boss) {
                 // Бомба оглушает босса и сбивает его выстрелы, но не уничтожает босса мгновенно
                 o.bounceFlash = 1f;
+                cancelApexCharge(o);
                 bossStunTimer = Math.max(bossStunTimer, 1.3f);
                 o.bossShotTimer = Math.max(o.bossShotTimer, 2.0f);
                 continue;

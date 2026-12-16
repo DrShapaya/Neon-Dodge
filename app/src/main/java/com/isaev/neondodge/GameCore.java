@@ -230,6 +230,10 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     float bossDashX;
     float bossDashStartY;
     float bossDashTargetY;
+    float apexRecoveryTimer;
+    boolean apexRamContact;
+    boolean apexBodyLatched;
+    BossConduit apexRecoveryConduit;
 
     // Спирали / мины
     float bossSpiralTimer;
