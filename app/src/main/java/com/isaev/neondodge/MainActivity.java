@@ -149,28 +149,38 @@ public class MainActivity extends Activity {
             return;
         }
         final RewardedAd ad = rewardedAd;
+        final GameView target = game;
+        final RunResult offer = target.pendingRunResult;
+        if (offer == null || !target.revivePending) {
+            return;
+        }
         rewardedShowing = true;
         ad.setAdEventListener(new RewardedAdEventListener() {
             @Override
             public void onAdShown() {
             }
 
-            @Override
-            public void onAdFailedToShow(AdError error) {
+            private boolean retire() {
+                if (!rewardedShowing || rewardedAd != ad || isDestroyed()) {
+                    return false;
+                }
                 rewardedShowing = false;
                 rewardedAd = null;
+                ad.setAdEventListener(null);
                 loadRewarded();
-                game.showAdLoadingMessage();
+                return true;
+            }
+
+            @Override
+            public void onAdFailedToShow(AdError error) {
+                if (retire() && target.pendingRunResult == offer) {
+                    target.showAdLoadingMessage();
+                }
             }
 
             @Override
             public void onAdDismissed() {
-                rewardedShowing = false;
-                if (rewardedAd == ad) {
-                    rewardedAd = null;
-                }
-                ad.setAdEventListener(null);
-                loadRewarded();
+                retire();
             }
 
             @Override
@@ -183,7 +193,9 @@ public class MainActivity extends Activity {
 
             @Override
             public void onRewarded(Reward reward) {
-                game.reviveAfterReward();
+                if (rewardedShowing && rewardedAd == ad && !isDestroyed()) {
+                    target.reviveAfterReward(offer);
+                }
             }
         });
         ad.show(this);

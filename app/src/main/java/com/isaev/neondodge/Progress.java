@@ -182,35 +182,58 @@ final class Progress {
         }
     }
 
-    /** Добавляет завершённый забег в историю (последние 10, новые сверху). */
-    void addRun(int type, int score, int seconds) {
-        if (score <= 0) {
-            return;
+    private static final String PENDING_RUN = "pending_run_result";
+    private static final String SETTLED_RUN = "last_settled_run_id";
+
+    void recoverRunResult() {
+        RunResult result = RunResult.decode(prefs.getString(PENDING_RUN, null));
+        if (result != null) {
+            settleRun(result);
         }
-        if (type < 0 || type >= MODE_COUNT) {
-            type = MODE_CLASSIC;
-        }
-        runHistory.add(0, new RunRecord(type, score, Math.max(1, seconds),
-                System.currentTimeMillis()));
-        while (runHistory.size() > HISTORY_LIMIT) {
-            runHistory.remove(runHistory.size() - 1);
-        }
-        saveHistory();
     }
 
-    private void saveHistory() {
+    void stageRun(RunResult result) {
+        statsEditor().putString(PENDING_RUN, result.encode()).commit();
+    }
+
+    void clearRunForRevive(RunResult result) {
+        RunResult pending = RunResult.decode(prefs.getString(PENDING_RUN, null));
+        if (pending != null && result.id.equals(pending.id)) {
+            prefs.edit().remove(PENDING_RUN).commit();
+        }
+    }
+
+    boolean settleRun(RunResult result) {
+        if (result.id.equals(prefs.getString(SETTLED_RUN, ""))) {
+            return false;
+        }
+        recordScore(result.mode, result.score);
+        if (result.mode != MODE_ZEN) {
+            addNeon(result.neon);
+            if (result.score > 0) {
+                runHistory.add(0, new RunRecord(result.mode, result.score, result.seconds, result.endedAt));
+                while (runHistory.size() > HISTORY_LIMIT) {
+                    runHistory.remove(runHistory.size() - 1);
+                }
+            }
+        }
+        // History, economy, record and recovery marker are one preferences transaction.
+        statsEditor().putString("run_history", encodeHistory())
+                .putString(SETTLED_RUN, result.id).remove(PENDING_RUN).commit();
+        return true;
+    }
+
+    private String encodeHistory() {
         StringBuilder sb = new StringBuilder();
         for (int i = 0; i < runHistory.size(); i++) {
             RunRecord r = runHistory.get(i);
             if (i > 0) {
                 sb.append(';');
             }
-            sb.append(r.type).append('|')
-                    .append(r.score).append('|')
-                    .append(r.seconds).append('|')
-                    .append(r.timestamp);
+            sb.append(r.type).append('|').append(r.score).append('|')
+                    .append(r.seconds).append('|').append(r.timestamp);
         }
-        prefs.edit().putString("run_history", sb.toString()).apply();
+        return sb.toString();
     }
 
     /** Возвращает маску достижений, открывшихся с прошлой проверки. */
@@ -435,6 +458,10 @@ final class Progress {
     }
 
     void saveStats() {
+        statsEditor().apply();
+    }
+
+    private SharedPreferences.Editor statsEditor() {
         SharedPreferences.Editor e = prefs.edit()
                 .putInt("best", best)
                 .putInt("stat_runs", runs)
@@ -464,7 +491,7 @@ final class Progress {
         for (int i = 0; i < MODE_COUNT; i++) {
             e.putInt("best_mode_" + i, bestByMode[i]);
         }
-        e.apply();
+        return e;
     }
 
     int levelMultiplierUpgradeCost() {

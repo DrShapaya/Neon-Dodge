@@ -261,6 +261,9 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     BossZone bossZone;
     final ArrayList<BossBullet> bossBullets = new ArrayList<>();
     boolean scoreBanked;
+    boolean deathThisFrame;
+    String runId;
+    RunResult pendingRunResult;
 
     float scoreMult = 1f;
     float closeMult = 1f;
@@ -632,6 +635,7 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
 
         prefs = context.getSharedPreferences("neon_dodge", Context.MODE_PRIVATE);
         progress = new Progress(context);
+        progress.recoverRunResult();
         mode = progress.mode;
         soundOn = prefs.getBoolean("sound", true);
         vibOn = prefs.getBoolean("vibrate", true);

@@ -529,43 +529,25 @@ abstract class GameSpawner extends GameAudio {
     }
 
     void gameOver() {
-        // Keep the run alive on the result screen until the player decides
-        // whether to spend the one rewarded revive available for this run.
-        if (!reviveUsed && !revivePending && !zenMode) {
-            holdGameOverForRevive();
-            return;
+        if (state == ST_PLAY && !deathThisFrame) {
+            // Freeze further collisions immediately, but publish the result after
+            // the active update returns (see GameLoop.updatePlay).
+            deathThisFrame = true;
+            state = ST_OVER;
         }
-        finishGameOver();
     }
 
-    void holdGameOverForRevive() {
+    void publishFatalResult() {
+        deathThisFrame = false;
+        pendingRunResult = snapshotRun();
+        progress.stageRun(pendingRunResult);
         setKeepScreenOn(false);
         runPrevBest = progress.bestForMode(mode);
-        newRecord = (int) score > runPrevBest;
-        revivePending = true;
-        state = ST_OVER;
-        overTime = 0f;
-        explode(px, py, 70, C_CYAN);
-        explode(px, py, 24, 0xFFFFFFFF);
-        shake = 42f;
-        buzz(180);
-        playSound(sndHit, 0.6f);
-    }
-
-    /** Permanently records the run after revive was declined or used. */
-    void finishGameOver() {
-        setKeepScreenOn(false);
-        cleanBossState();
-        if (!scoreBanked) {
-            runPrevBest = progress.bestForMode(mode);
-            newRecord = (int) score > runPrevBest;
-            bankScore();
-            progress.saveStats();
-            checkProgress();
-            collectRunEvents();
+        newRecord = pendingRunResult.score > runPrevBest;
+        revivePending = !reviveUsed && !zenMode;
+        if (!revivePending) {
+            settlePendingResult();
         }
-        revivePending = false;
-        state = ST_OVER;
         overTime = 0f;
         explode(px, py, 70, C_CYAN);
         explode(px, py, 24, 0xFFFFFFFF);
@@ -576,15 +558,30 @@ abstract class GameSpawner extends GameAudio {
 
     void finishPendingRun() {
         if (revivePending) {
-            finishGameOver();
+            settlePendingResult();
         }
     }
 
-    /** Called by the rewarded-ad callback; the reward itself is the proof of viewing. */
-    void reviveAfterReward() {
-        if (!revivePending || reviveUsed) {
+    private void settlePendingResult() {
+        RunResult result = pendingRunResult;
+        revivePending = false;
+        pendingRunResult = null;
+        if (result != null && !scoreBanked && progress.settleRun(result)) {
+            scoreBanked = true;
+            cleanBossState();
+            checkProgress();
+            collectRunEvents();
+        }
+    }
+
+    /** A callback belongs to the exact offer it was opened from. */
+    void reviveAfterReward(RunResult offer) {
+        if (state != ST_OVER || offer == null || offer != pendingRunResult
+                || !revivePending || reviveUsed) {
             return;
         }
+        progress.clearRunForRevive(offer);
+        pendingRunResult = null;
         revivePending = false;
         reviveUsed = true;
         state = ST_PLAY;
@@ -705,6 +702,9 @@ abstract class GameSpawner extends GameAudio {
         levelMult = progress.startMultiplier();
         emergencyPhaseUsed = false;
         scoreBanked = false;
+        deathThisFrame = false;
+        pendingRunResult = null;
+        runId = java.util.UUID.randomUUID().toString();
         revivePending = false;
         reviveUsed = false;
         shieldCharges = 0;
@@ -753,11 +753,12 @@ abstract class GameSpawner extends GameAudio {
     void resetMenu() {
         finishPendingRun();
         setKeepScreenOn(false);
-        boolean finishedRun = !scoreBanked && score > 0f;
+        boolean finishedRun = runId != null && !scoreBanked
+                && (score > 0f || scoreRollupCurrent < scoreRollupBonus);
         if (finishedRun) {
-            bankScore();
-            progress.saveStats();
+            scoreBanked = progress.settleRun(snapshotRun());
         }
+        runId = null;
         mode = progress.mode;
         state = ST_MENU;
         resumeTimer = 0f;
@@ -814,24 +815,20 @@ abstract class GameSpawner extends GameAudio {
         }
     }
 
-    void bankScore() {
-        if (scoreBanked) {
-            return;
+    private RunResult snapshotRun() {
+        // Existing builds credit Titan essence by animation deltas. Credit only
+        // the remainder; when A2 moves credit to harvest, current == bonus.
+        float remainder = Math.max(0f, scoreRollupBonus - scoreRollupCurrent);
+        if (bossDeathPhase == 3 && remainder > 0f) {
+            scoreRollupCurrent = scoreRollupBonus;
+            score += remainder;
+            neonBase += remainder * GameRules.neonMult(scoreFactor()) * progress.essenceNeonBonus();
         }
-        scoreBanked = true;
         int finalScore = score >= Integer.MAX_VALUE
                 ? Integer.MAX_VALUE : Math.max(0, (int) score);
-        progress.recordScore(mode, finalScore);
-        // «Дзен» — тренировка: рекорд обновляется, но неон за очки не даётся.
-        // Неон считается от базы забега: множители очков влияют на него только
-        // до потолка ×3, а «Хардкор» даёт фиксированный бонус +50%.
-        if (!zenMode) {
-            long gained = Math.round(neonBase * (hardcoreMode ? 1.5f : 1f));
-            progress.addNeon((int) Math.min(Integer.MAX_VALUE, gained));
-        }
-        if (countsPersistentProgress()) {
-            progress.addRun(mode, finalScore, Math.max(1, (int) elapsed));
-        }
+        int gained = zenMode ? 0 : Math.max(0, Math.round(neonBase * (hardcoreMode ? 1.5f : 1f)));
+        return new RunResult(runId, mode, finalScore, gained,
+                Math.max(1, (int) elapsed), System.currentTimeMillis());
     }
 
     void bumpMultiplier() {

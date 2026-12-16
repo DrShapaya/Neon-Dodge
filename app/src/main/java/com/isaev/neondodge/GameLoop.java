@@ -442,7 +442,15 @@ abstract class GameLoop extends GameSpawner {
         }
 
         updateObstacles(dt);
-        updateBossMechanics(sdt);
+        if (!deathThisFrame) {
+            updateBossMechanics(sdt);
+        }
+        if (deathThisFrame) {
+            // Fatal damage takes precedence over pickups in this tick.
+            checkProgress();
+            publishFatalResult();
+            return;
+        }
         updatePickups(dt);
 
         checkTimer -= dt;
