@@ -856,7 +856,7 @@ abstract class GameLoop extends GameSpawner {
 
             if (bossHp <= 0) {
                 // Победа над боссом: переход к фазе разрушения и поглощения эссенции
-                bossDeathPhase = 1;
+                beginTitanVictory();
                 bossDeathTimer = 0f;
                 bossSlowMoTimer = 2.8f;
                 bossConduits.clear();
@@ -1089,6 +1089,30 @@ abstract class GameLoop extends GameSpawner {
         }
     }
 
+    void beginTitanVictory() {
+        if (bossDeathPhase != 0 || scoreBanked) {
+            return;
+        }
+        bossDeathPhase = 1;
+
+        // Freeze the run's payout before the Titan's multiplier boost. Animation
+        // only reads this award; leaving the run settles it through bankScore().
+        float baseAward = 1500f + lastBossMinute * 250f;
+        float fullFactor = scoreFactor();
+        scoreRollupBonus = baseAward * fullFactor;
+        scoreRollupCurrent = 0f;
+        score += scoreRollupBonus;
+        if (!zenMode) {
+            // Hardcore's +50% is applied once to the run's total at settlement.
+            neonBase += GameRules.titanNeonBase(baseAward, fullFactor, progress.essenceNeonBonus());
+        }
+        if (countsPersistentProgress()) {
+            progress.bossesDefeated++;
+        }
+        progress.saveStats();
+        checkProgress();
+    }
+
     void updateBossDeath(float dt) {
         bossSlowMoTimer = Math.max(0f, bossSlowMoTimer - dt);
         bossDeathTimer += dt;
@@ -1169,36 +1193,21 @@ abstract class GameLoop extends GameSpawner {
                 bossDeathTimer = 0f;
                 scoreRollupTimer = 2.0f;
 
-                float baseAward = 1500f + lastBossMinute * 250f;
-                float f = scoreFactor();
-                scoreRollupBonus = baseAward * f;
-                scoreRollupCurrent = 0f;
-
                 shieldCharges = Math.min(shieldCharges + 1, progress.maxShieldCharges());
                 bossMult = progress.bossMultiplier();
-
-                if (countsPersistentProgress()) {
-                    progress.bossesDefeated++;
-                }
-                progress.saveStats();
-                checkProgress();
 
                 playSound(sndPower, 1.45f);
                 toast(sBossEssenceHarvested + " · " + String.format(sBossRewardScore, fmtMult(bossMult)));
                 addScorePop(px, py - 110f, "+" + fmt((int) scoreRollupBonus), C_GOLD);
             }
         }
-        // Фаза 3: Плавное увеличение счета и искры
+        // Фаза 3: Визуальный отсчёт уже начисленной награды и искры
         else if (bossDeathPhase == 3) {
             scoreRollupTimer -= dt;
             playerAbsorptionPulse = Math.max(0f, playerAbsorptionPulse - dt * 2.2f);
 
-            float delta = Math.min(scoreRollupBonus - scoreRollupCurrent, (scoreRollupBonus / 1.3f) * dt);
-            if (delta > 0f) {
-                scoreRollupCurrent += delta;
-                score += delta;
-                neonBase += delta * GameRules.neonMult(scoreFactor()) * progress.essenceNeonBonus();
-            }
+            scoreRollupCurrent = scoreRollupBonus
+                    * clamp((2f - scoreRollupTimer) / 1.3f, 0f, 1f);
 
             addParticle(px + (rnd.nextFloat() - 0.5f) * 60f, py + (rnd.nextFloat() - 0.5f) * 60f,
                     (rnd.nextFloat() - 0.5f) * 40f, -90f, 0.35f, 6.5f, C_GOLD, 0f, 0);

@@ -41,6 +41,10 @@ final class GameRules {
      */
     static final float NEON_MULT_CAP = 3f;
 
+    static float titanNeonBase(float baseAward, float factor, float essenceBonus) {
+        return baseAward * neonMult(factor) * essenceBonus;
+    }
+
     static float neonMult(float scoreFactor) {
         return Math.min(scoreFactor, NEON_MULT_CAP);
     }
