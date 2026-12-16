@@ -14,11 +14,21 @@ abstract class GameSpawner extends GameAudio {
         super(context);
     }
 
-    void spawnObstacle() {
-        spawnObstacle(-1);
+    private Obs deferredRegularObstacle;
+
+    boolean spawnObstacle() {
+        if (deferredRegularObstacle == null) deferredRegularObstacle = makeObstacle(-1);
+        if (!placeObstacle(deferredRegularObstacle)) return false;
+        deferredRegularObstacle = null;
+        return true;
     }
 
-    void spawnObstacle(int forcedType) {
+    /** False leaves the forced request with the caller (used by the late-wave scheduler). */
+    boolean spawnObstacle(int forcedType) {
+        return placeObstacle(makeObstacle(forcedType));
+    }
+
+    private Obs makeObstacle(int forcedType) {
         Obs o = new Obs();
         o.type = forcedType >= T_GREEN && forcedType <= T_ARMOR
                 ? forcedType : pickObstacleType();
@@ -39,13 +49,6 @@ abstract class GameSpawner extends GameAudio {
             o.armorHits = 2;
         }
 
-        float minX = o.r + 30f;
-        float maxX = W - o.r - 30f;
-        o.x = minX + gameRnd.nextFloat() * Math.max(1f, maxX - minX);
-        // Never drop a new obstacle directly on the player's current lane.
-        for (int attempt = 0; attempt < 8 && !GameRules.spawnLaneIsSafe(o.x, px, 150f); attempt++) {
-            o.x = minX + gameRnd.nextFloat() * Math.max(1f, maxX - minX);
-        }
         o.y = -o.r - 50f;
 
         float base = (430f + 400f * difficulty) * (1f + 0.30f * latePressure)
@@ -94,9 +97,7 @@ abstract class GameSpawner extends GameAudio {
         } else if (o.type == T_MINE) {
             o.mineArmed = false;
             o.fuse = 0f;
-            if (!GameRules.spawnLaneIsSafe(o.x, px, 180f)) {
-                o.x = clamp(o.x + (o.x < W / 2f ? 220f : -220f), minX, maxX);
-            }
+
         }
 
         if (o.type == T_GRAVITY || o.type == T_MINE || o.type == T_SPLIT
@@ -107,7 +108,42 @@ abstract class GameSpawner extends GameAudio {
         o.burstPhase = gameRnd.nextFloat() * 1.05f;
         o.rot = gameRnd.nextFloat() * 360f;
         o.vrot = (gameRnd.nextFloat() - 0.5f) * 190f;
+        return o;
+    }
+
+    private boolean placeObstacle(Obs o) {
+        float gap = o.type == T_MINE ? MINE_TRIGGER_R : 150f;
+        float minX = o.r + 30f;
+        float maxX = W - minX;
+        float candidateX = SpawnCorridor.legalX(minX, maxX, px, gap, gameRnd.nextFloat());
+        if (!Float.isFinite(candidateX) || candidateX < minX || candidateX > maxX
+                || !GameRules.spawnLaneIsSafe(candidateX, px, gap)) return false;
+        o.x = candidateX;
+        java.util.ArrayList<SpawnCorridor.Hazard> existing = new java.util.ArrayList<>(obstacles.size());
+        for (Obs obstacle : obstacles) {
+            // Top-spawn requests are suspended during boss attacks; such
+            // attacks have their own warnings instead of this forecast.
+            if (!obstacle.boss) existing.add(forecast(obstacle));
+        }
+        float slow = bossSlowMoTimer > 0f ? .20f : slowTimer > 0f ? SLOW_SCALE : 1f;
+        if (!SpawnCorridor.hasRoute(existing, forecast(o), px, py, W, PLAYER_R, slow,
+                difficulty, MINE_TRIGGER_R, MINE_BLAST_R, MINE_FUSE_TIME)) return false;
         obstacles.add(o);
+        return true;
+    }
+
+    private SpawnCorridor.Hazard forecast(Obs o) {
+        SpawnCorridor.Motion motion = switch (o.type) {
+            case T_GREEN -> SpawnCorridor.Motion.BOUNCE;
+            case T_VIOLET -> SpawnCorridor.Motion.HOMING;
+            case T_ORANGE -> SpawnCorridor.Motion.BURST;
+            case T_MINE -> SpawnCorridor.Motion.MINE;
+            case T_SPLIT -> o.canSplit ? SpawnCorridor.Motion.SPLIT : SpawnCorridor.Motion.LINEAR;
+            default -> SpawnCorridor.Motion.LINEAR;
+        };
+        return new SpawnCorridor.Hazard(motion, o.x, o.y, o.vx, o.vy, o.baseVy,
+                o.r, o.burstPhase, o.mineArmed, o.fuse, o.splitY);
+
     }
 
     void spawnBossConduits(int phase) {
@@ -167,6 +203,7 @@ abstract class GameSpawner extends GameAudio {
     }
 
     void spawnBoss(int minute) {
+        deferredRegularObstacle = null;
         // Очистить все падающие обычные камни
         for (int i = obstacles.size() - 1; i >= 0; i--) {
             Obs obs = obstacles.get(i);
@@ -653,6 +690,7 @@ abstract class GameSpawner extends GameAudio {
     }
 
     void startGame() {
+        deferredRegularObstacle = null;
         setKeepScreenOn(true);
         // Чередуем два лупа между забегами, чтобы длинная сессия не звучала одинаково.
         musicTrack = (musicTrack + 1) & 1;

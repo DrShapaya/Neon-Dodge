@@ -395,7 +395,7 @@ abstract class GameLoop extends GameSpawner {
 
         spawnTimer -= sdt;
         if (!bossActive && spawnTimer <= 0f && spawnPauseTimer <= 0f && elapsed > 0.7f) {
-            spawnObstacle();
+            boolean placed = spawnObstacle();
             float base;
             if (zenMode) {
                 base = 1.05f - 0.30f * difficulty;
@@ -404,8 +404,8 @@ abstract class GameLoop extends GameSpawner {
             } else {
                 base = 0.78f - 0.40f * difficulty;
             }
-            spawnTimer = base * (1f - 0.25f * latePressure)
-                    * (0.72f + gameRnd.nextFloat() * 0.62f);
+            spawnTimer = placed ? base * (1f - 0.25f * latePressure)
+                    * (0.72f + gameRnd.nextFloat() * 0.62f) : .16f;
         }
 
         coinTimer -= dt;
