@@ -279,4 +279,8 @@
     <string name="stat_max_mult">макс. множитель</string>
     <string name="revive_with_ad">Возродиться за рекламу</string>
     <string name="ad_loading">Реклама ещё загружается</string>
+    <string name="workshop_owned">Куплено</string>
+    <string name="workshop_transition">%1$s → %2$s</string>
+    <string name="workshop_price">%1$s неона</string>
+    <string name="workshop_back">Назад</string>
 </resources>

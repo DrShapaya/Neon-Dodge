@@ -411,18 +411,21 @@ abstract class MenuScreen extends HudLayer {
 
 
 
-    /** Все ветки мастерской имеют собственный лимит в 20 уровней. */
+    final WorkshopNodes workshopNodes = new WorkshopNodes(this);
     void drawWorkshop(Canvas c) {
+        workshopNodes.begin();
         drawScreenBg(c);
         float top = drawHeader(c, sWorkshop);
         drawNeonPill(c, W - UI_PAD, insetTop + 84f);
+        workshopNodes.row(B_BACK, getContext().getString(R.string.workshop_back), true, false,
+                UI_PAD - 16f, insetTop + 28f, UI_PAD + 96f, insetTop + 140f);
         float l = UI_PAD;
         float r = W - UI_PAD;
 
         // Вкладки: Множители, Корабль и щит, Модули и титаны (3 вкладки)
-        float segH = 84f;
+        float segH = 194f;
         float sy = top + 14f + segH / 2f;
-        box(c, l, sy - segH / 2f, r, sy + segH / 2f, segH / 2f, 0xCC0A1226, UI_LINE);
+        box(c, l, sy - segH / 2f, r, sy + segH / 2f, 26f, 0xCC0A1226, UI_LINE);
         float segW = (r - l - 12f) / 3f;
         for (int i = 0; i < 3; i++) {
             float sl = l + 6f + i * segW;
@@ -430,15 +433,25 @@ abstract class MenuScreen extends HudLayer {
             boolean sel = workshopTab == i;
             if (sel) {
                 box(c, sl, sy - segH / 2f + 6f, sr, sy + segH / 2f - 6f,
-                        (segH - 12f) / 2f, 0x305FF3FF, 0xCC5FF3FF);
+                        26f, 0x305FF3FF, 0xCC5FF3FF);
             }
             String tabTitle = i == 0 ? sWorkshopTabMultipliers
                     : (i == 1 ? sWorkshopTabVessel : sWorkshopTabBonuses);
             int tabBtn = i == 0 ? B_WORKSHOP_TAB_MULT
                     : (i == 1 ? B_WORKSHOP_TAB_VESSEL : B_WORKSHOP_TAB_BONUS);
-            textC(c, tabTitle, (sl + sr) / 2f, sy, 22f,
+            float tabX = (sl + sr) / 2f;
+            int ink = sel ? C_CYAN : UI_FOG;
+            if (i == 0) iconSpark(c, tabX, sy - 34f, 22f, ink);
+            else if (i == 1) iconOrb(c, tabX, sy - 34f, 22f, ink);
+            else iconUpgrade(c, tabX, sy - 34f, 22f, ink);
+            workshopText(c, tabTitle, tabX, sy + 30f, 29f, segW - 28f,
                     sel ? UI_INK : UI_FOG, tfCond, Paint.Align.CENTER);
+            if (workshopNodes.focused(tabBtn)) {
+                box(c, sl + 4f, sy - segH / 2f + 2f, sr - 4f, sy + segH / 2f - 2f,
+                        26f, 0, C_GOLD);
+            }
             addHit(tabBtn, sl, sy - segH / 2f, sr, sy + segH / 2f);
+            workshopNodes.row(tabBtn, tabTitle, true, sel, sl, sy - segH / 2f, sr, sy + segH / 2f);
         }
 
         float y = beginScroll(c, sy + segH / 2f + 8f);
@@ -449,7 +462,7 @@ abstract class MenuScreen extends HudLayer {
                     Progress.WORKSHOP_MAX_5,
                     String.format(sWorkshopStartMultStep, fmtMult(progress.startMultiplier())),
                     "x" + fmtMult(progress.startMultiplier() + 0.20f),
-                    true, progress.levelMultiplierUpgradeCost(),
+                    progress.levelMultiplierUpgradeCost(),
                     progress.canUpgradeLevelMultiplier(),
                     B_WORKSHOP_UPGRADE_LEVEL, C_CYAN);
 
@@ -458,7 +471,7 @@ abstract class MenuScreen extends HudLayer {
                     Progress.WORKSHOP_MAX_10,
                     String.format(sWorkshopStarStep, fmtMult(progress.starMultiplierStep())),
                     "+" + fmtMult(progress.starMultiplierStep() + 0.02f),
-                    true, progress.multiplierUpgradeCost(),
+                    progress.multiplierUpgradeCost(),
                     progress.canUpgradeMultiplier(),
                     B_WORKSHOP_UPGRADE, C_GOLD);
 
@@ -467,7 +480,7 @@ abstract class MenuScreen extends HudLayer {
                     Progress.WORKSHOP_MAX_10,
                     String.format(sWorkshopCloseStep, fmtMult(progress.closeMultiplierStep())),
                     "+" + fmtMult(progress.closeMultiplierStep() + 0.02f),
-                    true, progress.closeMultiplierUpgradeCost(),
+                    progress.closeMultiplierUpgradeCost(),
                     progress.canUpgradeCloseMultiplier(),
                     B_WORKSHOP_UPGRADE_CLOSE, C_MAGENTA);
 
@@ -476,7 +489,7 @@ abstract class MenuScreen extends HudLayer {
                     Progress.WORKSHOP_MAX_5,
                     String.format(sWorkshopComboTimeStep, fmtMult(progress.comboExtraTime())),
                     "+" + fmtMult(progress.comboExtraTime() + 0.15f) + " " + sSecUnit,
-                    true, progress.comboTimeUpgradeCost(),
+                    progress.comboTimeUpgradeCost(),
                     progress.canUpgradeComboTime(),
                     B_WORKSHOP_UPGRADE_COMBO, C_ICE);
         } else if (workshopTab == 1) {
@@ -486,7 +499,7 @@ abstract class MenuScreen extends HudLayer {
                     Progress.WORKSHOP_MAX_5,
                     String.format(sWorkshopShieldCapStep, fmtMult(progress.shieldInvulnBonus())),
                     "+" + fmtMult(progress.shieldInvulnBonus() + 0.30f) + " " + sSecUnit,
-                    true, progress.shieldCapUpgradeCost(),
+                    progress.shieldCapUpgradeCost(),
                     progress.canUpgradeShieldCap(),
                     B_WORKSHOP_UPGRADE_SHIELD, C_CYAN);
 
@@ -497,7 +510,7 @@ abstract class MenuScreen extends HudLayer {
                     Progress.WORKSHOP_MAX_8,
                     String.format(sWorkshopMagnetRadiusStep, magPct),
                     "+" + nextMagPct + "%",
-                    true, progress.magnetRadiusUpgradeCost(),
+                    progress.magnetRadiusUpgradeCost(),
                     progress.canUpgradeMagnetRadius(),
                     B_WORKSHOP_UPGRADE_MAGNET, C_GOLD);
 
@@ -508,7 +521,7 @@ abstract class MenuScreen extends HudLayer {
             y = drawWorkshopCard(c, y, sWorkshopEmergencyPhase, progress.emergencyPhaseUpgradeLevel,
                     Progress.WORKSHOP_MAX_5,
                     curPhase, nextPhase,
-                    true, progress.emergencyPhaseUpgradeCost(),
+                    progress.emergencyPhaseUpgradeCost(),
                     progress.canUpgradeEmergencyPhase(),
                     B_WORKSHOP_UPGRADE_PHASE, C_MAGENTA);
 
@@ -519,7 +532,7 @@ abstract class MenuScreen extends HudLayer {
                     Progress.WORKSHOP_MAX_5,
                     String.format(sWorkshopSecondWindStep, healPct),
                     "+" + nextHealPct + "%",
-                    true, progress.secondWindUpgradeCost(),
+                    progress.secondWindUpgradeCost(),
                     progress.canUpgradeSecondWind(),
                     B_WORKSHOP_UPGRADE_HEART, C_MINT);
         } else {
@@ -531,7 +544,7 @@ abstract class MenuScreen extends HudLayer {
                     Progress.WORKSHOP_MAX_5,
                     String.format(sWorkshopEssenceBoostStep, essPct),
                     "+" + nextEssPct + "%",
-                    true, progress.bossMultiplierUpgradeCost(),
+                    progress.bossMultiplierUpgradeCost(),
                     progress.canUpgradeBossMultiplier(),
                     B_WORKSHOP_UPGRADE_BOSS, C_GOLD);
 
@@ -542,7 +555,7 @@ abstract class MenuScreen extends HudLayer {
                     Progress.WORKSHOP_MAX_5,
                     String.format(sWorkshopConduitBoostStep, condPct),
                     "+" + nextCondPct + "%",
-                    true, progress.conduitBoostUpgradeCost(),
+                    progress.conduitBoostUpgradeCost(),
                     progress.canUpgradeConduitBoost(),
                     B_WORKSHOP_UPGRADE_CONDUIT, C_CYAN);
 
@@ -553,7 +566,7 @@ abstract class MenuScreen extends HudLayer {
                     Progress.WORKSHOP_MAX_10,
                     String.format(sWorkshopBonusDurationStep, durPct),
                     "+" + nextDurPct + "%",
-                    true, progress.bonusDurationUpgradeCost(),
+                    progress.bonusDurationUpgradeCost(),
                     progress.canUpgradeBonusDuration(),
                     B_WORKSHOP_UPGRADE_DURATION, C_ICE);
 
@@ -562,7 +575,7 @@ abstract class MenuScreen extends HudLayer {
                     Progress.WORKSHOP_MAX_5,
                     String.format(sWorkshopTempMultiplierStep, fmtMult(progress.temporaryMultiplier())),
                     "x" + fmtMult(progress.temporaryMultiplier() + 0.60f),
-                    true, progress.tempMultiplierUpgradeCost(),
+                    progress.tempMultiplierUpgradeCost(),
                     progress.canUpgradeTempMultiplier(),
                     B_WORKSHOP_UPGRADE_TEMP, C_MAGENTA);
         }
@@ -576,66 +589,58 @@ abstract class MenuScreen extends HudLayer {
         endScroll(c, y);
     }
 
+    private void workshopText(Canvas c, String label, float x, float y, float base, float width,
+                              int color, android.graphics.Typeface font, Paint.Align align) {
+        float size = base * getResources().getConfiguration().fontScale;
+        float measured = measure(label, size, font);
+        if (measured > width) size *= width / measured;
+        textC(c, label, x, y, size, color, font, align);
+    }
+
     float drawWorkshopCard(Canvas c, float y, String title, int level, int maxLevel,
-                           String current, String next, boolean unlocked, int cost, boolean ready,
+                           String current, String next, int cost, boolean ready,
                            int buttonId, int accent) {
         float l = UI_PAD;
         float r = W - UI_PAD;
-        float h = 286f;
-        box(c, l, y, r, y + h, UI_RADIUS, UI_SURFACE, withAlpha(accent, 0x66));
-        float titleSize = measure(title, 34f, tfDisplayBold) > (r - l - 240f) ? 28f : 34f;
-        text(c, title, l + 32f, y + 44f, titleSize, accent, tfDisplayBold, Paint.Align.LEFT);
-        text(c, String.format(sWorkshopLevelOf, level, maxLevel), r - 32f, y + 42f,
-                24f, UI_FOG, tfMed, Paint.Align.RIGHT);
-        text(c, current, l + 32f, y + 86f, 29f, accent, tfBlack, Paint.Align.LEFT);
-        if (level < maxLevel) {
-            text(c, sWorkshopNext + "  " + next, r - 32f, y + 86f,
-                    24f, UI_FOG, tfMed, Paint.Align.RIGHT);
-        } else {
-            text(c, sWorkshopMax, r - 32f, y + 86f, 24f, C_MINT, tfBold, Paint.Align.RIGHT);
-        }
-
+        float h = 525f;
+        float w = r - l - 64f;
+        box(c, l, y, r, y + h, UI_RADIUS, UI_SURFACE, workshopNodes.focused(buttonId) ? C_GOLD : withAlpha(accent, 0x66));
+        String levelLabel = String.format(sWorkshopLevelOf, level, maxLevel);
+        workshopText(c, title, l + 32f, y + 50f, 42f, w, accent, tfDisplayBold, Paint.Align.LEFT);
+        String status = level > 0 && level < maxLevel
+                ? levelLabel + " · " + getContext().getString(R.string.workshop_owned) : levelLabel;
+        workshopText(c, status, l + 32f, y + 110f, 29f, w, UI_FOG, tfBold, Paint.Align.LEFT);
+        String transition = level >= maxLevel ? current
+                : getContext().getString(R.string.workshop_transition, current, next);
+        workshopText(c, transition, l + 32f, y + 178f, 34f, w, UI_INK, tfBold, Paint.Align.LEFT);
         float gap = 5f;
-        float pw = (r - l - 64f - gap * (maxLevel - 1)) / maxLevel;
+        float pw = (w - gap * (maxLevel - 1)) / maxLevel;
         for (int i = 0; i < maxLevel; i++) {
             float pl = l + 32f + i * (pw + gap);
             pFill.setColor(i < level ? accent : 0x223B5572);
-            c.drawRoundRect(pl, y + 112f, pl + pw, y + 120f, 4f, 4f, pFill);
-        }
-        if (level >= maxLevel) {
-            box(c, l + 24f, y + 144f, r - 24f, y + h - 18f, 28f,
-                    0x1228A47B, 0x667CF9D0);
-            textC(c, sWorkshopMax, (l + r) / 2f, y + 190f, 27f, C_MINT,
-                    tfBold, Paint.Align.CENTER);
-            return y + h + 22f;
+            c.drawRoundRect(pl, y + 221f, pl + pw, y + 229f, 4f, 4f, pFill);
         }
 
-        if (!unlocked) {
-            box(c, l + 24f, y + 144f, r - 24f, y + h - 18f, 28f,
-                    0x101B2A3A, 0x445B7087);
-            textC(c, sWorkshopLocked, (l + r) / 2f, y + 203f, 22f, UI_FOG,
-                    tfBold, Paint.Align.CENTER);
-            return y + h + 22f;
+        boolean buy = level < maxLevel && ready;
+        String price = getContext().getString(R.string.workshop_price, fmt(cost));
+        String action = level >= maxLevel ? sWorkshopMax : buy
+                ? sWorkshopBuy + " · " + price
+                : String.format(sWorkshopNeed, fmt(Math.max(0, cost - progress.neon)));
+        if (level < maxLevel && !buy) {
+            workshopText(c, price, (l + r) / 2f, y + 277f, 29f, w,
+                    UI_FOG, tfBold, Paint.Align.CENTER);
         }
-
-        String costText = fmt(cost);
-        text(c, sWorkshopCost, l + 32f, y + 153f, 23f, UI_FOG, tfMed, Paint.Align.LEFT);
-        text(c, costText, l + 170f, y + 153f, 26f,
-                ready ? 0xFFFFE9A6 : UI_INK, tfBlack, Paint.Align.LEFT);
-        iconDiamond(c, l + 145f, y + 145f, 11f, C_GOLD);
-        float bx = r - 32f - 280f;
-        float by = y + 178f;
-        float bw = 280f;
-        float bh = 72f;
-        if (ready) {
-            primaryButton(c, buttonId, bx + bw / 2f, by + bh / 2f, bw, bh,
-                    sWorkshopBuy, accent, 0.25f);
-        } else {
-            String need = String.format(sWorkshopNeed, fmt(cost - progress.neon));
-            box(c, bx, by, bx + bw, by + bh, 26f, 0x0DFFFFFF, UI_LINE);
-            textC(c, need, bx + bw / 2f, by + 43f, 21f, UI_FOG, tfBold, Paint.Align.CENTER);
-            addHit(buttonId, bx, by, bx + bw, by + bh);
-        }
+        float actionTop = y + 316f;
+        float actionBottom = y + h - 20f;
+        box(c, l + 32f, actionTop, r - 32f, actionBottom, 28f,
+                buy ? (pressed(buttonId) ? withAlpha(accent, 0xD0) : accent) : 0x1028A47B,
+                buy ? UI_LINE : level >= maxLevel ? C_MINT : UI_LINE);
+        workshopText(c, action, (l + r) / 2f, (actionTop + actionBottom) / 2f, 34f, w - 32f,
+                buy ? UI_ON_ACCENT : level >= maxLevel ? C_MINT : UI_FOG, tfBold, Paint.Align.CENTER);
+        if (buy) addHit(buttonId, l + 32f, actionTop, r - 32f, actionBottom);
+        workshopNodes.row(buttonId, title + ". " + status + ". " + transition + ". "
+                        + (!buy && level < maxLevel ? price + ". " : "") + action,
+                buy, false, l + 32f, y, r - 32f, y + h);
         return y + h + 22f;
     }
 

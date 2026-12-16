@@ -279,4 +279,8 @@
     <string name="stat_max_mult">max multiplier</string>
     <string name="revive_with_ad">Revive by watching an ad</string>
     <string name="ad_loading">The ad is still loading</string>
+    <string name="workshop_owned">Owned</string>
+    <string name="workshop_transition">%1$s → %2$s</string>
+    <string name="workshop_price">%1$s neon</string>
+    <string name="workshop_back">Back</string>
 </resources>

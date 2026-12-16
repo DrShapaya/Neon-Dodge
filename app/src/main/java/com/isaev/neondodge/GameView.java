@@ -20,6 +20,27 @@ public class GameView extends OverlayScreens {
     }
 
     @Override
+    public android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider() {
+        return state == ST_WORKSHOP ? workshopNodes : super.getAccessibilityNodeProvider();
+    }
+
+    @Override
+    public boolean dispatchHoverEvent(MotionEvent event) {
+        if (state == ST_WORKSHOP) {
+            android.view.accessibility.AccessibilityManager manager =
+                    getContext().getSystemService(android.view.accessibility.AccessibilityManager.class);
+            if (manager != null && manager.isTouchExplorationEnabled()) return workshopNodes.hover(event);
+        }
+        return super.dispatchHoverEvent(event);
+    }
+
+    @Override
+    public boolean onKeyDown(int keyCode, android.view.KeyEvent event) {
+        return (state == ST_WORKSHOP && workshopNodes.key(keyCode, event))
+                || super.onKeyDown(keyCode, event);
+    }
+
+    @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (scale <= 0f) {
             return true;
@@ -177,7 +198,9 @@ public class GameView extends OverlayScreens {
                 go(ST_SKINS);
                 break;
             case B_WORKSHOP:
+                workshopNodes.reset();
                 go(ST_WORKSHOP);
+                requestFocus();
                 break;
             case B_WORKSHOP_UPGRADE_LEVEL:
                 if (progress.upgradeLevelMultiplier()) {
