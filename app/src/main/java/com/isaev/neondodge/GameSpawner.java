@@ -721,11 +721,6 @@ abstract class GameSpawner extends GameAudio {
         exitArmed = 0f;
         pressedId = B_NONE;
 
-        if (countsPersistentProgress()) {
-            progress.runs++;
-            progress.saveStats();
-        }
-
         px = W / 2f;
         targetX = px;
         py = groundY();
@@ -744,13 +739,46 @@ abstract class GameSpawner extends GameAudio {
 
         state = ST_PLAY;
         playSound(sndPower, 1.35f);
-        if (countsPersistentProgress()) {
-            int fresh = progress.refreshAchievements();
-            toastAchievement(fresh);
+        if (ClassicLesson.shouldOffer(mode == Progress.MODE_CLASSIC, tutorialDone,
+                progress.runs == 0, prefs.getBoolean(TUTORIAL_REPLAY_KEY, false))) {
+            classicLesson.start();
+            targetX = px = ClassicLesson.START_X;
+            lessonPointer = -1;
+            lessonSkipDown = false;
+        } else {
+            classicLesson.stop();
+            recordRunStart();
         }
     }
 
+    private void recordRunStart() {
+        if (!countsPersistentProgress()) return;
+        progress.runs++;
+        progress.saveStats();
+        int fresh = progress.refreshAchievements();
+        toastAchievement(fresh);
+    }
+
+    void finishClassicLesson() {
+        if (!classicLesson.active()) return;
+        classicLesson.stop();
+        tutorialDone = true;
+        prefs.edit().putBoolean("tutorial_done", true).remove(TUTORIAL_REPLAY_KEY).apply();
+        lessonPointer = -1;
+        lessonSkipDown = false;
+        activePointerId = -1;
+        obstacles.clear();
+        targetX = px = W / 2f;
+        targetY = py = groundY();
+        invuln = 1f;
+        inputLock = .12f;
+        recordRunStart();
+    }
+
     void resetMenu() {
+        classicLesson.stop();
+        lessonPointer = -1;
+        lessonSkipDown = false;
         finishPendingRun();
         setKeepScreenOn(false);
         boolean finishedRun = !scoreBanked && score > 0f;

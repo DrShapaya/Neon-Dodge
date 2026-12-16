@@ -236,8 +236,8 @@
     <string name="totals">За всё время</string>
     <string name="history_cta">Начать забег</string>
     <string name="exit_confirm">Нажми ещё раз — забег завершится</string>
-    <string name="replay_tutorial">Показать подсказку снова</string>
-    <string name="tutorial_reset">Подсказка появится в следующем забеге</string>
+    <string name="replay_tutorial">Повторить обучение в «Классике»</string>
+    <string name="tutorial_reset">Обучение начнётся в следующем забеге «Классика»</string>
     <string name="sound_section">Звук и вибрация</string>
 
     <string name="rank_label">Ранг %1$d</string>
@@ -279,4 +279,7 @@
     <string name="stat_max_mult">макс. множитель</string>
     <string name="revive_with_ad">Возродиться за рекламу</string>
     <string name="ad_loading">Реклама ещё загружается</string>
+    <string name="lesson_drag">Перетащите сферу из круга в круг</string>
+    <string name="lesson_dodge">Отпустите палец и уклонитесь новым жестом</string>
+    <string name="lesson_skip">Пропустить обучение</string>
 </resources>

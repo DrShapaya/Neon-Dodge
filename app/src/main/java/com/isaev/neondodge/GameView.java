@@ -36,6 +36,7 @@ public class GameView extends OverlayScreens {
                 pauseGame();
                 return true;
             }
+            if (classicLesson.active()) return touchClassicLesson(e, x, y);
             if (action == MotionEvent.ACTION_DOWN) {
                 activePointerId = e.getPointerId(0);
             } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
@@ -58,11 +59,6 @@ public class GameView extends OverlayScreens {
                 x = (e.getX(pointerIndex) - viewOffsetX) / scale;
                 y = e.getY(pointerIndex) / scale;
                 float ny = touchTargetY(y);
-                if (!tutorialDone
-                        && (Math.abs(x - targetX) > 25f || Math.abs(ny - targetY) > 25f)) {
-                    tutorialDone = true;
-                    prefs.edit().putBoolean("tutorial_done", true).apply();
-                }
                 targetX = clamp(x, 0f, W);
                 targetY = ny;
             }
@@ -161,6 +157,43 @@ public class GameView extends OverlayScreens {
                 draggingAudioSlider = B_NONE;
                 break;
 
+            default:
+                break;
+        }
+        return true;
+    }
+
+    private boolean touchClassicLesson(MotionEvent e, float x, float y) {
+        int action = e.getActionMasked();
+        switch (action) {
+            case MotionEvent.ACTION_DOWN:
+                if (resumeTimer > 0f) return true;
+                lessonPointer = e.getPointerId(0);
+                lessonSkipDown = hitAt(x, y) == B_LESSON_SKIP;
+                if (!lessonSkipDown) classicLesson.down(x, px);
+                break;
+            case MotionEvent.ACTION_MOVE:
+                int index = e.findPointerIndex(lessonPointer);
+                if (index >= 0 && !lessonSkipDown) {
+                    float moveX = (e.getX(index) - viewOffsetX) / scale;
+                    if (classicLesson.move(moveX)) targetX = clamp(moveX, PLAYER_R + 6f, W - PLAYER_R - 6f);
+                }
+                break;
+            case MotionEvent.ACTION_POINTER_UP:
+                if (e.getPointerId(e.getActionIndex()) != lessonPointer) break;
+                // No finger handoff: the next exercise requires a deliberate new gesture.
+                lessonSkipDown = false;
+                // Fall through to release.
+            case MotionEvent.ACTION_UP:
+            case MotionEvent.ACTION_CANCEL:
+                if (action == MotionEvent.ACTION_UP && lessonSkipDown && hitAt(x, y) == B_LESSON_SKIP) {
+                    finishClassicLesson();
+                }
+                lessonPointer = -1;
+                lessonSkipDown = false;
+                classicLesson.release();
+                targetX = px;
+                break;
             default:
                 break;
         }
@@ -410,7 +443,8 @@ public class GameView extends OverlayScreens {
                 break;
             case B_TUTORIAL:
                 tutorialDone = false;
-                prefs.edit().putBoolean("tutorial_done", false).apply();
+                prefs.edit().putBoolean("tutorial_done", false)
+                        .putBoolean(TUTORIAL_REPLAY_KEY, true).apply();
                 toast(sTutorialReset);
                 buzz(12);
                 break;
@@ -469,6 +503,12 @@ public class GameView extends OverlayScreens {
     }
 
     void pauseGame() {
+        if (classicLesson.active()) {
+            classicLesson.release();
+            lessonPointer = -1;
+            lessonSkipDown = false;
+            targetX = px;
+        }
         state = ST_PAUSE;
         inputLock = 0.25f;
         exitArmed = 0f;

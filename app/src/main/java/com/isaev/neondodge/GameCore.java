@@ -275,7 +275,11 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     float musicVolume = 1f;
     int targetHz = 60;
     String languageTag = "ru";
+    static final String TUTORIAL_REPLAY_KEY = "classic_lesson_replay";
+    final ClassicLesson classicLesson = new ClassicLesson();
     boolean tutorialDone;
+    boolean lessonSkipDown;
+    int lessonPointer = -1;
     float fingerOffset = OFFSET_DEFAULT;
     boolean draggingOffset;
     int draggingAudioSlider = B_NONE;
@@ -707,6 +711,7 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     static final int B_REVIVE = 31;
     static final int B_SLIDER = 19;
     static final int B_TUTORIAL = 20;
+    static final int B_LESSON_SKIP = 127;
     static final int B_EMPTY_PLAY = 21;
     static final int B_WORKSHOP = 22;
     static final int B_WORKSHOP_UPGRADE = 23;

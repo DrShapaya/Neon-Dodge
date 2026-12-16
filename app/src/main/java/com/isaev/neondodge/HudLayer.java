@@ -272,50 +272,33 @@ abstract class HudLayer extends UiKit {
     }
 
     void drawTutorial(Canvas c) {
-        if (tutorialDone || elapsed > 6.5f) {
-            return;
+        if (!classicLesson.active() || resumeTimer > 0f) return;
+        boolean drag = classicLesson.step() == ClassicLesson.Step.DRAG;
+        float left = ClassicLesson.START_X;
+        float right = ClassicLesson.FINISH_X;
+        float y = groundY();
+        strokeStyle(C_CYAN, 4f);
+        if (drag) {
+            c.drawCircle(left, y, 58f, pStroke);
+            c.drawLine(left + 70f, y, right - 70f, y, pStroke);
+            c.drawCircle(right, y, 58f, pStroke);
+        } else {
+            c.drawCircle(left, y, 58f, pStroke);
         }
-        float a = clamp(elapsed / 0.6f, 0f, 1f)
-                * clamp((6.5f - elapsed) / 1.0f, 0f, 1f);
-        if (a <= 0.01f) {
-            return;
-        }
+        strokeReset();
 
-        float x = W / 2f + (float) Math.sin(time * 1.8f) * W * 0.17f;
-        float yLo = playerMinY();
-        float yHi = Math.max(yLo, worldH - insetBottom - 50f);
-        float y = clamp(py + Math.max(effectiveFingerOffset(), 70f), yLo, yHi)
-                + (float) Math.sin(time * 2.4f) * 7f;
+        String title = getContext().getString(drag ? R.string.lesson_drag : R.string.lesson_dodge);
+        float top = insetTop + 146f;
+        float pad = 44f;
+        box(c, pad, top, W - pad, top + 120f, 30f, 0xF0141630, 0x805FF3FF);
+        float desired = Math.min(46f, 36f * getResources().getConfiguration().fontScale);
+        float width = measure(title, desired, tfBold);
+        float size = desired * Math.min(1f, (W - 2f * pad - 44f) / Math.max(1f, width));
+        textC(c, title, W / 2f, top + 60f, size, UI_INK, tfBold, Paint.Align.CENTER);
 
-        pStroke.setStyle(Paint.Style.STROKE);
-        pStroke.setColor(C_CYAN);
-        pStroke.setAlpha((int) (70f * a));
-        pStroke.setStrokeWidth(2f);
-        c.drawLine(px, py + PLAYER_R + 6f, x, y - 40f, pStroke);
-        pStroke.setStyle(Paint.Style.FILL);
-
-        drawGlow(c, x, y, 190f, C_CYAN, (int) (120f * a));
-        pStroke.setStyle(Paint.Style.STROKE);
-        pStroke.setColor(C_CYAN);
-        pStroke.setAlpha((int) (220f * a));
-        pStroke.setStrokeWidth(4f);
-        c.drawCircle(x, y, 38f, pStroke);
-        pStroke.setColor(0xFFFFFFFF);
-        pStroke.setAlpha((int) (120f * a));
-        pStroke.setStrokeWidth(1.5f);
-        c.drawCircle(x, y, 52f, pStroke);
-        pStroke.setStyle(Paint.Style.FILL);
-
-        pFill.setColor(0xFFFFFFFF);
-        pFill.setAlpha((int) (215f * a));
-        c.drawCircle(x, y, 11f, pFill);
-
-        float textY = Math.max(insetTop + 340f, py - 262f);
-        float tw = measure(sTutorial, 32f, tfMed) + 64f;
-        box(c, W / 2f - tw / 2f, textY - 46f, W / 2f + tw / 2f, textY + 24f, 35f,
-                Color.argb((int) (200f * a), 14, 22, 48), 0);
-        text(c, sTutorial, W / 2f, textY, 32f,
-                Color.argb((int) (240f * a), 232, 247, 255), tfMed, Paint.Align.CENTER);
+        float skipY = Math.min(worldH - insetBottom - 82f, y + 146f);
+        secondaryButton(c, B_LESSON_SKIP, W / 2f, skipY, 540f, 164f,
+                getContext().getString(R.string.lesson_skip), C_CYAN, UI_INK);
     }
 
     void drawAnnounce(Canvas c) {

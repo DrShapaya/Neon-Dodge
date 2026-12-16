@@ -236,8 +236,8 @@
     <string name="totals">All time</string>
     <string name="history_cta">Start a run</string>
     <string name="exit_confirm">Tap again to end this run</string>
-    <string name="replay_tutorial">Show the hint again</string>
-    <string name="tutorial_reset">The hint will appear in your next run</string>
+    <string name="replay_tutorial">Replay Classic practice</string>
+    <string name="tutorial_reset">Practice will return in your next Classic run</string>
     <string name="sound_section">Sound and vibration</string>
 
     <string name="rank_label">Rank %1$d</string>
@@ -279,4 +279,7 @@
     <string name="stat_max_mult">max multiplier</string>
     <string name="revive_with_ad">Revive by watching an ad</string>
     <string name="ad_loading">The ad is still loading</string>
+    <string name="lesson_drag">Drag the orb from ring to ring</string>
+    <string name="lesson_dodge">Lift and drag again to dodge</string>
+    <string name="lesson_skip">Skip practice</string>
 </resources>

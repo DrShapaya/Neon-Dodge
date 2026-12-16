@@ -219,6 +219,8 @@ abstract class GameLoop extends GameSpawner {
             if (resumeTimer > 0f) {
                 resumeTimer = Math.max(0f, resumeTimer - dt);
                 updateResume(dt);
+            } else if (classicLesson.active()) {
+                updateClassicLesson(dt);
             } else {
                 updatePlay(dt);
             }
@@ -264,6 +266,41 @@ abstract class GameLoop extends GameSpawner {
                     2.4f + rnd.nextFloat() * 2.6f,
                     1.8f + rnd.nextFloat() * 3.4f,
                     col, 0f);
+        }
+    }
+
+    private void updateClassicLesson(float dt) {
+        px += (targetX - px) * (1f - (float) Math.exp(-16f * dt));
+        py = targetY = groundY();
+        boolean struck = false, passed = false;
+        if (!obstacles.isEmpty()) {
+            Obs obstacle = obstacles.get(0);
+            obstacle.y += 560f * dt;
+            obstacle.rot += 70f * dt;
+            float contact = (obstacle.r + PLAYER_R) * .8f;
+            struck = dist2(obstacle.x, obstacle.y, px, py) < contact * contact;
+            passed = obstacle.y > py + contact;
+        }
+        switch (classicLesson.frame(dt, px, struck, passed)) {
+            case DODGE_READY:
+            case DODGE_RETRY:
+                targetX = px = ClassicLesson.FINISH_X;
+                lessonPointer = -1;
+                obstacles.clear();
+                Obs exercise = new Obs();
+                exercise.type = T_RED;
+                exercise.color = OBS_COLORS[T_RED];
+                exercise.r = 62f;
+                exercise.x = ClassicLesson.FINISH_X;
+                exercise.y = Math.max(insetTop + 290f, py - 700f);
+                obstacles.add(exercise);
+                break;
+            case COMPLETE:
+            case TIMEOUT:
+                finishClassicLesson();
+                break;
+            default:
+                break;
         }
     }
 
