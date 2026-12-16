@@ -705,6 +705,7 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     static final int B_AGAIN = 17;
     static final int B_MENU = 18;
     static final int B_REVIVE = 31;
+    static final int B_FINISH_RUN = 126;
     static final int B_SLIDER = 19;
     static final int B_TUTORIAL = 20;
     static final int B_EMPTY_PLAY = 21;

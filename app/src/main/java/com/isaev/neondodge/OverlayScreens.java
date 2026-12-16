@@ -282,30 +282,29 @@ abstract class OverlayScreens extends InfoScreens {
         addHit(id, volumeSliderX1 - 40f, sy - 42f, volumeSliderX2 + 40f, sy + 42f);
     }
 
-    /**
-     * Итог забега на весь экран: бейдж режима (или рекорда), крупный счёт,
-     * прогресс ранга, три плитки статистики, лента наград и кнопки внизу,
-     * под большим пальцем. При рекорде за счётом вращаются золотые лучи.
-     */
-    void drawOver(Canvas c) {
-        float appear = clamp(overTime / 0.45f, 0f, 1f);
-        float ease = 1f - (1f - appear) * (1f - appear) * (1f - appear);
-        pFill.setColor(Color.argb((int) (0xEB * ease), 6, 8, 22));
-        c.drawRect(-100f, -100f, W + 100f, worldH + 100f, pFill);
-        int saved = ease < 1f
-                ? c.saveLayerAlpha(-100f, -100f, W + 100f, worldH + 100f, (int) (255 * ease))
-                : c.save();
-        c.translate(0f, (1f - ease) * 60f);
+    ResultLayout.Ad resultAdState() {
+        return getContext() instanceof MainActivity
+                ? ((MainActivity) getContext()).reviveAdState() : ResultLayout.Ad.UNAVAILABLE;
+    }
 
+    /** Fixed score and actions; only the middle panel moves. */
+    void drawOver(Canvas c) {
         float top = insetTop;
         float cx = W / 2f;
         float l = UI_PAD;
         float r = W - UI_PAD;
+        ResultLayout layout = new ResultLayout(top, worldH - insetBottom, revivePending);
         int mc = modeColor(mode);
         String modeLabel = sModeNames[mode];
+        pFill.setColor(0xF5060816);
+        c.drawRect(-100f, -100f, W + 100f, worldH + 100f, pFill);
 
-        // Фон за счётом: золотые лучи при рекорде, мягкое свечение режима иначе.
-        float rcy = top + 330f;
+        c.save();
+        c.clipRect(0f, top, W, layout.detailsTop);
+        c.translate(0f, top);
+        float headerScale = layout.headerHeight / 460f;
+        c.scale(headerScale, headerScale, cx, 0f);
+        float rcy = 190f;
         if (newRecord) {
             float rot = ValueAnimator.areAnimatorsEnabled() ? time * 9f : 0f;
             pShade.setShader(new RadialGradient(cx, rcy, 440f,
@@ -320,7 +319,7 @@ abstract class OverlayScreens extends InfoScreens {
         }
 
         // Бейдж: рекорд — золото с кубком, иначе точка и название режима.
-        float py = top + 178f;
+        float py = 62f;
         String badge = newRecord ? String.format(sNewRecordMode, modeLabel) : modeLabel;
         float bw = measure(badge, 32f, tfBlack) + 110f;
         int bc = newRecord ? C_GOLD : mc;
@@ -335,21 +334,30 @@ abstract class OverlayScreens extends InfoScreens {
         textC(c, badge, cx - bw / 2f + 80f, py, 32f, newRecord ? 0xFFFFE9A6 : UI_INK, tfBlack,
                 Paint.Align.LEFT);
 
-        // Счёт «досчитывается» за первую секунду.
-        float count = clamp((overTime - 0.15f) / 0.85f, 0f, 1f);
-        count = 1f - (1f - count) * (1f - count);
-        textGlow(c, fmt((int) (score * count)), cx, top + 400f, 168f,
+        // Show the exact score immediately, including when system animation is disabled.
+        String result = fmt((int) score);
+        pText.setTypeface(tfDisplay);
+        pText.setLetterSpacing(0.02f);
+        pText.setTextSize(158f);
+        float scoreSize = ResultLayout.fit(158f, pText.measureText(result), r - l - 24f);
+        textGlow(c, result, cx, rcy + scoreSize * .36f, scoreSize,
                 newRecord ? 0xFFFFF6D8 : 0xFFFFFFFF,
                 newRecord ? 0xE6FFD75E : 0xAA5FF3FF, tfDisplay, 0.2f);
-        int best = progress.bestForMode(mode);
         String under = newRecord
                 ? (runPrevBest > 0 ? String.format(sRecordWas, fmt(runPrevBest),
                 fmt((int) score - runPrevBest)) : sRecordFirst)
-                : sBest + "  " + fmt(best);
-        text(c, under, cx, top + 462f, 34f, newRecord ? 0xFFC9B98A : UI_FOG, tfBold,
-                Paint.Align.CENTER);
+                : sBest + "  " + fmt(progress.bestForMode(mode));
+        textC(c, under, cx, 326f, ResultLayout.fit(34f, measure(under, 34f, tfBold), r - l),
+                newRecord ? 0xFFC9B98A : UI_FOG, tfBold, Paint.Align.CENTER);
+        String earned = revivePending ? getContext().getString(R.string.result_pending)
+                : getContext().getString(R.string.result_earned, fmt(runNeonGained));
+        textC(c, earned, cx, 402f, ResultLayout.fit(40f, measure(earned, 40f, tfBlack), r - l),
+                revivePending ? UI_FOG : C_CYAN, tfBlack, Paint.Align.CENTER);
+        c.restore();
 
-        float y = top + 514f;
+        float y = beginScroll(c, layout.detailsTop);
+        scrollBottom = layout.detailsBottom;
+        c.clipRect(0f, scrollTop, W, scrollBottom);
         y = drawRankCard(c, l, r, y) + 26f;
 
         // Три плитки статистики.
@@ -369,39 +377,52 @@ abstract class OverlayScreens extends InfoScreens {
             } else {
                 iconSpark(c, tcx, y + 62f, 20f, C_GOLD);
             }
-            text(c, values[i], tcx, y + 152f, 54f, UI_INK, tfDisplay, Paint.Align.CENTER);
-            text(c, labels[i], tcx, y + 204f, 28f, UI_FOG, tfBold, Paint.Align.CENTER);
+            float size = ResultLayout.fit(54f, measure(values[i], 54f, tfDisplay), tw - 26f);
+            textC(c, values[i], tcx, y + 132f, size, UI_INK, tfDisplay, Paint.Align.CENTER);
+            float labelSize = ResultLayout.fit(28f, measure(labels[i], 28f, tfBold), tw - 24f);
+            textC(c, labels[i], tcx, y + 194f, labelSize, UI_FOG, tfBold, Paint.Align.CENTER);
         }
         y += th + 34f;
 
-        // Кнопки — снизу вверх, под большим пальцем.
-        float menuH = 150f;
-        float menuCy = worldH - insetBottom - 40f - menuH / 2f - (1f - ease) * 60f;
-        float againH = 184f;
-        float againCy = menuCy - menuH / 2f - 22f - againH / 2f;
-        float reviveH = 150f;
-        float reviveCy = againCy - againH / 2f - 22f - reviveH / 2f;
-
-        // Лента наград: сколько поместится между плитками и кнопками.
-        float rowH = 122f;
-        float limitCy = revivePending ? reviveCy : againCy;
-        float limitH = revivePending ? reviveH : againH;
-        float limit = limitCy - limitH / 2f - 30f;
-        for (int i = 0; i < runEvents.size() && y + rowH <= limit; i++) {
-            drawRunEvent(c, runEvents.get(i), l, r, y, rowH);
-            y += rowH + 20f;
+        if (!runEvents.isEmpty()) {
+            textC(c, getContext().getString(R.string.all_rewards, runEvents.size()), l, y + 28f,
+                    34f, UI_INK, tfBlack, Paint.Align.LEFT);
+            y += 76f;
+            for (RunEvent event : runEvents) {
+                if (y + 122f > scrollTop && y < scrollBottom) {
+                    drawRunEvent(c, event, l, r, y, 122f);
+                }
+                y += 142f;
+            }
         }
+        endScroll(c, y);
 
+        float h = layout.actionHeight;
+        float menuX = cx;
+        float menuW = r - l;
         if (revivePending) {
-            primaryButton(c, B_REVIVE, cx, reviveCy, r - l, reviveH,
-                    sReviveWithAd, C_GOLD, 1f);
+            ResultLayout.Ad ad = resultAdState();
+            if (ad == ResultLayout.Ad.READY) {
+                secondaryButton(c, B_REVIVE, cx, layout.reviveY, r - l, h,
+                        sReviveWithAd, C_CYAN, C_CYAN);
+            } else {
+                String notice = ad == ResultLayout.Ad.LOADING ? sAdLoading
+                        : getContext().getString(ad == ResultLayout.Ad.SHOWING
+                                ? R.string.ad_showing : R.string.ad_unavailable);
+                textC(c, notice, cx, layout.reviveY, Math.min(34f, h * .29f),
+                        UI_FOG, tfBold, Paint.Align.CENTER);
+            }
+            // Ending without leaving the screen exposes newly banked rewards.
+            menuW = (r - l - 22f) / 2f;
+            menuX = r - menuW / 2f;
+            secondaryButton(c, B_FINISH_RUN, l + menuW / 2f, layout.menuY, menuW, h,
+                    getContext().getString(R.string.finish_run), UI_FOG, UI_INK);
         }
-        primaryButton(c, B_AGAIN, cx, againCy, r - l, againH, sPlayAgain, C_CYAN, 1f);
-        secondaryButton(c, B_MENU, cx, menuCy, r - l, menuH, sToMenu, 0xFFFFFFFF, UI_INK);
-        c.restoreToCount(saved);
+        primaryButton(c, B_AGAIN, cx, layout.againY, r - l, h, sPlayAgain, C_CYAN, 1f);
+        secondaryButton(c, B_MENU, menuX, layout.menuY, menuW, h, sToMenu, UI_FOG, UI_INK);
     }
 
-    /** Карточка ранга: что было, сколько неона принёс забег, сколько до следующего. */
+    /** Прогресс ранга и остаток до следующего. */
     float drawRankCard(Canvas c, float l, float r, float y) {
         float h = 236f;
         box(c, l, y, r, y + h, 50f, 0xD1101634, 0x14FFFFFF);
@@ -410,13 +431,6 @@ abstract class OverlayScreens extends InfoScreens {
         String title = up ? String.format(sRankUp, runRankBefore, rank)
                 : String.format(sRankLabel, rank);
         text(c, title, l + 44f, y + 66f, 36f, UI_INK, tfDisplayBold, Paint.Align.LEFT);
-        if (runNeonGained > 0) {
-            String gain = "+" + fmt(runNeonGained);
-            float gw = measure(gain, 36f, tfBlack);
-            text(c, gain, r - 44f, y + 66f, 36f, 0xFFFFE9A6, tfBlack, Paint.Align.RIGHT);
-            iconDiamond(c, r - 44f - gw - 26f, y + 54f, 14f, C_GOLD);
-        }
-
         long lo = GameRules.rankThreshold(rank);
         long hi = GameRules.rankThreshold(rank + 1);
         float span = Math.max(1f, hi - lo);
@@ -441,7 +455,9 @@ abstract class OverlayScreens extends InfoScreens {
         }
         String note = zenMode ? sModeHints[Progress.MODE_ZEN]
                 : String.format(sRankToNext, rank + 1, fmt(hi - progress.neonEarned));
-        text(c, note, l + 44f, y + 182f, 30f, UI_FOG, tfBold, Paint.Align.LEFT);
+        text(c, note, l + 44f, y + 182f,
+                ResultLayout.fit(30f, measure(note, 30f, tfBold), r - l - 88f),
+                UI_FOG, tfBold, Paint.Align.LEFT);
         return y + h;
     }
 
@@ -476,10 +492,8 @@ abstract class OverlayScreens extends InfoScreens {
         float vw = e.value.length() > 0 ? measure(e.value, 33f, tfBlack) + 30f : 0f;
         String label = e.text;
         float maxW = r - 30f - vw - tx;
-        while (label.length() > 4 && measure(label, 34f, tfBold) > maxW) {
-            label = label.substring(0, label.length() - 2) + "…";
-        }
-        textC(c, label, tx, cy, 34f, UI_INK, tfBold, Paint.Align.LEFT);
+        float labelSize = ResultLayout.fit(34f, measure(label, 34f, tfBold), maxW);
+        textC(c, label, tx, cy, labelSize, UI_INK, tfBold, Paint.Align.LEFT);
         if (vw > 0f) {
             textC(c, e.value, r - 30f, cy, 33f, mix(col, 0xFFFFFFFF, 0.4f), tfBlack, Paint.Align.RIGHT);
         }

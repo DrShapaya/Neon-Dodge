@@ -279,4 +279,10 @@
     <string name="stat_max_mult">max multiplier</string>
     <string name="revive_with_ad">Revive by watching an ad</string>
     <string name="ad_loading">The ad is still loading</string>
+    <string name="result_earned">Neon earned: +%1$s</string>
+    <string name="result_pending">Neon calculated when the run ends</string>
+    <string name="finish_run">Finish run</string>
+    <string name="ad_unavailable">Ad unavailable</string>
+    <string name="ad_showing">Ad in progress</string>
+    <string name="all_rewards">All rewards (%1$d)</string>
 </resources>

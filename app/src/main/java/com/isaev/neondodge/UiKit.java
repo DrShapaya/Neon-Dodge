@@ -49,7 +49,7 @@ abstract class UiKit extends GameRenderer {
     }
 
     boolean isScrollScreen() {
-        return state == ST_STATS || state == ST_HISTORY
+        return state == ST_OVER || state == ST_STATS || state == ST_HISTORY
                 || state == ST_SKINS || state == ST_WORKSHOP || state == ST_RULES || state == ST_SETTINGS
                 || state == ST_PROFILE;
     }

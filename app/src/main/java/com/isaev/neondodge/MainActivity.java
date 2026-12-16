@@ -38,6 +38,13 @@ public class MainActivity extends Activity {
     private RewardedAdLoader rewardedLoader;
     private RewardedAd rewardedAd;
     private boolean rewardedShowing;
+    private boolean rewardedFailed;
+
+    ResultLayout.Ad reviveAdState() {
+        if (rewardedShowing) return ResultLayout.Ad.SHOWING;
+        if (rewardedAd != null) return ResultLayout.Ad.READY;
+        return rewardedFailed ? ResultLayout.Ad.UNAVAILABLE : ResultLayout.Ad.LOADING;
+    }
 
     private static final String BANNER_AD_UNIT_ID = "R-M-20265890-3";
     private static final String REWARDED_AD_UNIT_ID = "R-M-20265890-2";
@@ -124,6 +131,7 @@ public class MainActivity extends Activity {
     }
 
     private void loadRewarded() {
+        rewardedFailed = false;
         rewardedLoader = new RewardedAdLoader(this);
         rewardedLoader.loadAd(new AdRequest.Builder(REWARDED_AD_UNIT_ID).build(),
                 new RewardedAdLoadListener() {
@@ -134,6 +142,7 @@ public class MainActivity extends Activity {
 
                     @Override
                     public void onAdFailedToLoad(AdRequestError error) {
+                        rewardedFailed = true;
                         rewardedAd = null;
                     }
                 });

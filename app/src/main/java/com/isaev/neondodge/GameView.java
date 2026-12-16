@@ -399,13 +399,16 @@ public class GameView extends OverlayScreens {
                     resetMenu();
                 }
                 break;
+            case B_FINISH_RUN:
+                if (state == ST_OVER && overTime > 0.5f && revivePending
+                        && resultAdState() != ResultLayout.Ad.SHOWING) {
+                    finishPendingRun();
+                }
+                break;
             case B_REVIVE:
-                if (overTime > 0.5f && revivePending) {
-                    if (getContext() instanceof MainActivity) {
-                        ((MainActivity) getContext()).showRewardedRevive();
-                    } else {
-                        showAdLoadingMessage();
-                    }
+                if (state == ST_OVER && overTime > 0.5f && revivePending
+                        && resultAdState() == ResultLayout.Ad.READY) {
+                    ((MainActivity) getContext()).showRewardedRevive();
                 }
                 break;
             case B_TUTORIAL:

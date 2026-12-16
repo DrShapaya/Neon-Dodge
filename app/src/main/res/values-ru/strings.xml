@@ -279,4 +279,10 @@
     <string name="stat_max_mult">макс. множитель</string>
     <string name="revive_with_ad">Возродиться за рекламу</string>
     <string name="ad_loading">Реклама ещё загружается</string>
+    <string name="result_earned">Заработано неона: +%1$s</string>
+    <string name="result_pending">Итог по неону после завершения забега</string>
+    <string name="finish_run">Завершить забег</string>
+    <string name="ad_unavailable">Реклама недоступна</string>
+    <string name="ad_showing">Идёт показ рекламы</string>
+    <string name="all_rewards">Все награды (%1$d)</string>
 </resources>

@@ -538,13 +538,21 @@ abstract class GameSpawner extends GameAudio {
         finishGameOver();
     }
 
+    private void enterResult() {
+        state = ST_OVER;
+        overTime = 0f;
+        scrollY = scrollVel = scrollMax = 0f;
+        scrollDragging = false;
+        pressedId = B_NONE;
+        hitCount = 0;
+    }
+
     void holdGameOverForRevive() {
         setKeepScreenOn(false);
         runPrevBest = progress.bestForMode(mode);
         newRecord = (int) score > runPrevBest;
         revivePending = true;
-        state = ST_OVER;
-        overTime = 0f;
+        enterResult();
         explode(px, py, 70, C_CYAN);
         explode(px, py, 24, 0xFFFFFFFF);
         shake = 42f;
@@ -565,8 +573,7 @@ abstract class GameSpawner extends GameAudio {
             collectRunEvents();
         }
         revivePending = false;
-        state = ST_OVER;
-        overTime = 0f;
+        enterResult();
         explode(px, py, 70, C_CYAN);
         explode(px, py, 24, 0xFFFFFFFF);
         shake = 42f;

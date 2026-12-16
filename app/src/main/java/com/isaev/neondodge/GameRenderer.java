@@ -64,7 +64,7 @@ abstract class GameRenderer extends GameLoop {
             c.drawRect(-100f, -100f, W + 100f, worldH + 100f, pFlash);
         }
 
-        if (!menuSurface) {
+        if (!menuSurface && state != ST_OVER) {
             if (hudScrim == null) {
                 rebuildScrim();
             }
@@ -92,14 +92,16 @@ abstract class GameRenderer extends GameLoop {
         } else if (state == ST_PAUSE) {
             drawPause(c);
         } else if (state == ST_OVER) {
-            updateShownScore();
             drawOver(c);
         } else {
             drawTutorial(c);
             drawAnnounce(c);
             drawResumeCountdown(c);
         }
-        drawToast(c);
+        // The result feed already lists achievements; a toast would cover the score.
+        if (state != ST_OVER) {
+            drawToast(c);
+        }
 
         c.restore();
     }
