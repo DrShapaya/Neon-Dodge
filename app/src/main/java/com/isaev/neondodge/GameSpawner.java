@@ -951,8 +951,8 @@ abstract class GameSpawner extends GameAudio {
         }
     }
 
-    void drawScorePops(Canvas c) {
-        for (int i = 0; i < scorePops.size(); i++) {
+    void drawScorePops(Canvas c, int first) {
+        for (int i = first; i < scorePops.size(); i++) {
             ScorePop pop = scorePops.get(i);
             float a = clamp(pop.life / pop.maxLife, 0f, 1f);
             text(c, pop.text, pop.x, pop.y, 28f,
