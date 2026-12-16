@@ -458,6 +458,15 @@ abstract class InfoScreens extends MenuScreen {
                 0xFFE0ECF6, tfMed, Paint.Align.LEFT, 36f);
         y += multCardH + 22f;
 
+        y = sectionLabel(c, getBossName(BOSS_KIND_VORTEX), y);
+        String vortexHelp = getContext().getString(R.string.vortex_field_help);
+        int vortexLines = countWrapped(vortexHelp, 25f, r - l - 50f, tfMed);
+        float vortexHeight = 40f + vortexLines * 36f;
+        box(c, l, y, r, y + vortexHeight, 22f, UI_SURFACE, 0x2ECBB1FF);
+        drawWrapped(c, vortexHelp, l + 25f, y + 30f, 25f, r - l - 50f,
+                UI_INK, tfMed, Paint.Align.LEFT, 36f);
+        y += vortexHeight + 22f;
+
         y = sectionLabel(c, sRulesProgress, y);
         for (int i = 0; i < sRuleProgress.length; i++) {
             int lines = countWrapped(sRuleProgress[i], 25f, r - l - 76f, tfMed);

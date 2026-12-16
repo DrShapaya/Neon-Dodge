@@ -234,6 +234,16 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     // Спирали / мины
     float bossSpiralTimer;
     float bossSpiralAngle;
+    final VortexPattern vortex = new VortexPattern();
+
+    boolean vortexFieldActive() {
+        if (!bossActive || bossKind != BOSS_KIND_VORTEX || bossDeathPhase != 0
+                || bossStunTimer > 0f || vortex.recovering()) return false;
+        for (Obs o : obstacles) {
+            if (o.boss) return o.y >= bossStopY();
+        }
+        return false;
+    }
 
     // Резонаторы перегрузки (Conduits)
     final ArrayList<BossConduit> bossConduits = new ArrayList<>();
@@ -972,6 +982,8 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
 
     /** См. {@link GameLoop}. */
     abstract float groundY();
+    abstract float playerMinY();
+    abstract float playerMaxY();
 
     /** См. {@link GameLoop}. */
     abstract float scoreFactor();

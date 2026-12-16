@@ -135,6 +135,7 @@
     <string name="boss_zone_score">ZONE +%1$d</string>
     <string name="boss_reward_score">BOSS x%1$s</string>
     <string name="boss_name_prism">PRISM CORE</string>
+    <string name="vortex_field_help">The ring shows the pull zone. Aim outside it and move between the side conduits when the spirals pause.</string>
     <string name="boss_name_vortex">VORTEX PRIME</string>
     <string name="boss_name_striker">APEX STRIKER</string>
     <string name="boss_name_nexus">NEXUS OVERLORD</string>

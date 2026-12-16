@@ -135,6 +135,7 @@
     <string name="boss_zone_score">ЗОНА +%1$d</string>
     <string name="boss_reward_score">БОСС x%1$s</string>
     <string name="boss_name_prism">ПРИЗМА</string>
+    <string name="vortex_field_help">Кольцо показывает зону притяжения. Веди сферу за его пределами и перемещайся между боковыми узлами в паузах между спиралями.</string>
     <string name="boss_name_vortex">ВИХРЬ</string>
     <string name="boss_name_striker">ЖНЕЦ</string>
     <string name="boss_name_nexus">НЕКСУС</string>

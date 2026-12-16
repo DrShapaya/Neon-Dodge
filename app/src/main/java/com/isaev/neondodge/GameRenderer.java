@@ -114,6 +114,7 @@ abstract class GameRenderer extends GameLoop {
     }
 
     void drawWorld(Canvas c) {
+        drawVortexField(c);
         drawBossTelegraphs(c);
         drawBossConduits(c);
         drawBossBullets(c);
@@ -131,6 +132,20 @@ abstract class GameRenderer extends GameLoop {
         if (state != ST_OVER) {
             drawPlayer(c, px, py);
         }
+    }
+
+    void drawVortexField(Canvas c) {
+        if (!vortexFieldActive()) return;
+        float cx = W / 2f;
+        float cy = bossStopY();
+        pFill.setColor(0x155F78EE);
+        c.drawCircle(cx, cy, VortexPattern.RADIUS, pFill);
+        strokeStyle(0xA7CBB1FF, 4f);
+        c.drawCircle(cx, cy, VortexPattern.RADIUS, pStroke);
+        // Crosshair stays at the force origin while the boss moves across the field.
+        c.drawLine(cx - 24f, cy, cx + 24f, cy, pStroke);
+        c.drawLine(cx, cy - 24f, cx, cy + 24f, pStroke);
+        strokeReset();
     }
 
     void drawBombWave(Canvas c) {

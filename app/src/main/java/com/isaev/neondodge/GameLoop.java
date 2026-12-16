@@ -518,16 +518,13 @@ abstract class GameLoop extends GameSpawner {
             pullX += dx / d * strength;
             pullY += dy / d * strength;
         }
-        if (bossActive && bossKind == BOSS_KIND_VORTEX && bossStunTimer <= 0f) {
-            float dx = (W / 2f) - px;
+        if (vortexFieldActive()) {
+            float dx = W / 2f - px;
             float dy = bossStopY() - py;
-            float d2 = dx * dx + dy * dy;
-            if (d2 > 1f) {
-                float d = (float) Math.sqrt(d2);
-                float strength = 75f;
-                pullX += (dx / d) * strength;
-                pullY += (dy / d) * (strength * 0.4f);
-            }
+            float d = (float) Math.sqrt(dx * dx + dy * dy);
+            float scale = VortexPattern.pullScale(d);
+            pullX += dx * scale;
+            pullY += dy * scale * 0.4f;
         }
         float pullLen = (float) Math.sqrt(pullX * pullX + pullY * pullY);
         if (pullLen > 132f) {
@@ -851,6 +848,7 @@ abstract class GameLoop extends GameSpawner {
             flash = 0.45f;
             bossHp--;
             bossStunTimer = 1.15f + progress.conduitStunBonus();
+            if (bossKind == BOSS_KIND_VORTEX) vortex.interrupt();
             explode(boss.x, boss.y, 50, boss.color);
             addScorePop(boss.x, boss.y + 40f, sBossConduitLinked, C_GOLD);
 
@@ -929,9 +927,7 @@ abstract class GameLoop extends GameSpawner {
                 break;
 
             case BOSS_KIND_VORTEX: // Спирали + притяжение
-                bossSpiralTimer -= dt;
-                if (bossSpiralTimer <= 0f) {
-                    bossSpiralTimer = (bossHp <= 1) ? 0.16f : 0.22f;
+                if (vortex.advance(dt, bossHp <= 1)) {
                     bossSpiralAngle += 24f;
                     for (int arm = 0; arm < 2; arm++) {
                         float rad = (float) Math.toRadians(bossSpiralAngle + arm * 180f);

@@ -141,6 +141,11 @@ abstract class GameSpawner extends GameAudio {
                     c.x = W - 200f - gameRnd.nextFloat() * 120f;
                 }
             }
+            if (bossKind == BOSS_KIND_VORTEX) {
+                // Alternate flanks: the visible central field never overlaps a node.
+                c.x = VortexPattern.conduitX(i, phase, W, gameRnd.nextFloat());
+                c.y = clamp(c.y, playerMinY(), playerMaxY());
+            }
             bossConduits.add(c);
             explode(c.x, c.y, 14, C_CYAN);
         }
@@ -195,6 +200,7 @@ abstract class GameSpawner extends GameAudio {
         bossDashTimer = 0f;
         bossSpiralTimer = 0f;
         bossSpiralAngle = 0f;
+        vortex.reset();
         bossDeathPhase = 0;
         bossDeathTimer = 0f;
         bossSlowMoTimer = 0f;
@@ -970,6 +976,7 @@ abstract class GameSpawner extends GameAudio {
                 o.bounceFlash = 1f;
                 bossStunTimer = Math.max(bossStunTimer, 1.3f);
                 o.bossShotTimer = Math.max(o.bossShotTimer, 2.0f);
+                if (bossKind == BOSS_KIND_VORTEX) vortex.interrupt();
                 continue;
             }
             explode(o.x, o.y, 12, o.color);
