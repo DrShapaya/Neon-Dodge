@@ -39,7 +39,7 @@ abstract class GameLoop extends GameSpawner {
         if (state == ST_MENU || state == ST_OVER || state == ST_SETTINGS
                 || state == ST_STATS || state == ST_SKINS
                 || state == ST_WORKSHOP
-                || state == ST_HISTORY) {
+                || state == ST_HISTORY || state == ST_TRAINING) {
             px = W / 2f;
             targetX = px;
             py = groundY();
@@ -224,7 +224,7 @@ abstract class GameLoop extends GameSpawner {
             }
         } else if (state == ST_MENU || state == ST_SETTINGS
                 || state == ST_STATS || state == ST_SKINS
-                || state == ST_HISTORY) {
+                || state == ST_HISTORY || state == ST_TRAINING) {
             updateMenu(dt);
         } else if (state == ST_OVER) {
             overTime += dt;
@@ -268,6 +268,10 @@ abstract class GameLoop extends GameSpawner {
     }
 
     void updatePlay(float dt) {
+        if (trainingType >= 0) {
+            updateTraining(dt);
+            return;
+        }
         elapsed += dt;
         float diffCap = zenMode ? 0.60f : 1f;
         float diffTime = zenMode ? 120f : 90f;
@@ -454,6 +458,29 @@ abstract class GameLoop extends GameSpawner {
         if (saveTimer <= 0f) {
             saveTimer = 5f;
             progress.saveStats();
+        }
+    }
+
+    private void updateTraining(float dt) {
+        elapsed = Math.min(DRILL_DURATION, elapsed + dt);
+        invuln = Math.max(0f, invuln - dt);
+        targetX = clamp(targetX, PLAYER_R + 6f, W - PLAYER_R - 6f);
+        targetY = clamp(targetY, playerMinY(), playerMaxY());
+        followTarget(1f - (float) Math.exp(-16f * dt));
+        px = clamp(px, PLAYER_R + 6f, W - PLAYER_R - 6f);
+        py = clamp(py, playerMinY(), playerMaxY());
+        // Time-based spawn schedule. Mine lane checks also use a fixed reference,
+        // so steering and hits do not advance the exercise's random stream.
+        while (elapsed >= 1f + trainingSpawnCount * DRILL_SPAWN_INTERVAL
+                && 1f + trainingSpawnCount * DRILL_SPAWN_INTERVAL < DRILL_DURATION) {
+            spawnObstacle(trainingType);
+            trainingSpawnCount++;
+        }
+        updateObstacles(dt);
+        if (elapsed >= DRILL_DURATION) {
+            lastTrainingType = trainingType;
+            resetMenu();
+            state = ST_TRAINING;
         }
     }
 

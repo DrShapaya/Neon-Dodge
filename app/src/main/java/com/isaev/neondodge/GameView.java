@@ -58,7 +58,7 @@ public class GameView extends OverlayScreens {
                 x = (e.getX(pointerIndex) - viewOffsetX) / scale;
                 y = e.getY(pointerIndex) / scale;
                 float ny = touchTargetY(y);
-                if (!tutorialDone
+                if (trainingType < 0 && !tutorialDone
                         && (Math.abs(x - targetX) > 25f || Math.abs(ny - targetY) > 25f)) {
                     tutorialDone = true;
                     prefs.edit().putBoolean("tutorial_done", true).apply();
@@ -171,7 +171,24 @@ public class GameView extends OverlayScreens {
         switch (id) {
             case B_PLAY:
             case B_EMPTY_PLAY:
-                startGame();
+                if (progress.mode == Progress.MODE_ZEN) {
+                    lastTrainingType = -1;
+                    go(ST_TRAINING);
+                } else {
+                    startGame();
+                }
+                break;
+            case B_TRAIN_FREE:
+                if (state == ST_TRAINING) {
+                    startGame();
+                }
+                break;
+            case B_TRAIN_REPLAY:
+                if (state == ST_PAUSE && trainingType >= 0) {
+                    startGame(trainingType);
+                } else if (state == ST_TRAINING && lastTrainingType >= 0) {
+                    startGame(lastTrainingType);
+                }
                 break;
             case B_SKINS:
                 go(ST_SKINS);
@@ -415,7 +432,9 @@ public class GameView extends OverlayScreens {
                 buzz(12);
                 break;
             default:
-                if (id >= B_MODE && id < B_MODE + Progress.MODE_COUNT) {
+                if (state == ST_TRAINING && id >= B_TRAIN_TYPE && id <= B_TRAIN_TYPE + T_ARMOR) {
+                    startGame(id - B_TRAIN_TYPE);
+                } else if (id >= B_MODE && id < B_MODE + Progress.MODE_COUNT) {
                     mode = id - B_MODE;
                     progress.mode = mode;
                     progress.saveMode();
@@ -485,6 +504,12 @@ public class GameView extends OverlayScreens {
 
     /** Первый тап по «Выйти в меню» только предупреждает — забег не теряется случайно. */
     void armOrExit() {
+        if (trainingType >= 0) {
+            lastTrainingType = -1;
+            resetMenu();
+            go(ST_TRAINING);
+            return;
+        }
         if (exitArmed > 0f) {
             exitArmed = 0f;
             resetMenu();
@@ -508,6 +533,7 @@ public class GameView extends OverlayScreens {
             case ST_PROFILE:
                 go(profileReturn != 0 ? profileReturn : ST_MENU);
                 return true;
+            case ST_TRAINING:
             case ST_SETTINGS:
             case ST_STATS:
             case ST_SKINS:

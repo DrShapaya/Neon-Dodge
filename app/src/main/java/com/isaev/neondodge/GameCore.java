@@ -47,6 +47,18 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     static final int ST_HISTORY = 9;
     static final int ST_WORKSHOP = 10;
     static final int ST_PROFILE = 11;
+    static final int ST_TRAINING = 12;
+    static final int B_TRAIN_FREE = 140;
+    static final int B_TRAIN_REPLAY = 141;
+    static final int B_TRAIN_TYPE = 144; // through 152
+    static final float DRILL_DURATION = 30f;
+    static final float DRILL_SPAWN_INTERVAL = 1.75f;
+    static final long DRILL_SEED = 0x4E454F4E5631L;
+    int trainingType = -1;
+    int lastTrainingType = -1;
+    int trainingSpawnCount;
+    String sTrainFree, sTrainPick, sTrainNoSave, sTrainReplay, sTrainExit, sTrainDone;
+
 
     static final int C_CYAN = 0xFF5FF3FF;
     static final int C_MAGENTA = 0xFFFF4FD8;
@@ -1051,6 +1063,8 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
 
     /** См. {@link GameView}. */
     abstract void pauseGame();
+
+    abstract void drawTraining(android.graphics.Canvas c);
 
     /** См. {@link GameView}. */
     abstract float pauseBtnX();

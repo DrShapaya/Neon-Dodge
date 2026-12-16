@@ -279,4 +279,10 @@
     <string name="stat_max_mult">max multiplier</string>
     <string name="revive_with_ad">Revive by watching an ad</string>
     <string name="ad_loading">The ad is still loading</string>
+    <string name="zen_free_play">Free Zen</string>
+    <string name="zen_drill_pick">Choose an asteroid · 30 s</string>
+    <string name="zen_drill_no_save">Same pattern each time · No scores or neon saved</string>
+    <string name="zen_drill_replay">Repeat drill</string>
+    <string name="zen_drill_exit">Exit drill</string>
+    <string name="zen_drill_done">Drill complete</string>
 </resources>

@@ -411,6 +411,31 @@ abstract class MenuScreen extends HudLayer {
 
 
 
+    void drawTraining(Canvas c) {
+        drawScreenBg(c);
+        float top = drawHeader(c, sModeNames[Progress.MODE_ZEN]);
+        float cx = W / 2f;
+        float width = W - 2f * UI_PAD;
+        float y = top + 100f;
+        primaryButton(c, B_TRAIN_FREE, cx, y, width, 148f, sTrainFree, C_CYAN, 0f);
+        if (lastTrainingType >= 0) {
+            y += 126f;
+            textC(c, sTrainDone, cx, y, 34f, UI_INK, tfBold, Paint.Align.CENTER);
+            y += 100f;
+            secondaryButton(c, B_TRAIN_REPLAY, cx, y, width, 112f, sTrainReplay, C_CYAN, UI_INK);
+        }
+        y += 118f;
+        textC(c, sTrainPick, cx, y, 39f, UI_INK, tfBold, Paint.Align.CENTER);
+        textC(c, sTrainNoSave, cx, y + 53f, 29f, UI_FOG, tfMed, Paint.Align.CENTER);
+        y += 150f;
+        float colW = (width - 20f) / 2f;
+        for (int type = T_GREEN; type <= T_ARMOR; type++) {
+            float x = UI_PAD + colW / 2f + (type % 2) * (colW + 20f);
+            secondaryButton(c, B_TRAIN_TYPE + type, x, y + type / 2 * 120f,
+                    colW, 104f, sAstName[type], OBS_COLORS[type], UI_INK);
+        }
+    }
+
     /** Все ветки мастерской имеют собственный лимит в 20 уровней. */
     void drawWorkshop(Canvas c) {
         drawScreenBg(c);

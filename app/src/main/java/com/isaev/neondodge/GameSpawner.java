@@ -22,7 +22,7 @@ abstract class GameSpawner extends GameAudio {
         Obs o = new Obs();
         o.type = forcedType >= T_GREEN && forcedType <= T_ARMOR
                 ? forcedType : pickObstacleType();
-        for (int retry = 0; retry < 4 && o.type == T_GRAVITY && countType(T_GRAVITY) >= 2; retry++) {
+        for (int retry = 0; trainingType < 0 && retry < 4 && o.type == T_GRAVITY && countType(T_GRAVITY) >= 2; retry++) {
             o.type = pickObstacleType();
         }
         o.color = OBS_COLORS[o.type];
@@ -43,7 +43,8 @@ abstract class GameSpawner extends GameAudio {
         float maxX = W - o.r - 30f;
         o.x = minX + gameRnd.nextFloat() * Math.max(1f, maxX - minX);
         // Never drop a new obstacle directly on the player's current lane.
-        for (int attempt = 0; attempt < 8 && !GameRules.spawnLaneIsSafe(o.x, px, 150f); attempt++) {
+        float laneReference = trainingType >= 0 ? W / 2f : px;
+        for (int attempt = 0; attempt < 8 && !GameRules.spawnLaneIsSafe(o.x, laneReference, 150f); attempt++) {
             o.x = minX + gameRnd.nextFloat() * Math.max(1f, maxX - minX);
         }
         o.y = -o.r - 50f;
@@ -94,7 +95,7 @@ abstract class GameSpawner extends GameAudio {
         } else if (o.type == T_MINE) {
             o.mineArmed = false;
             o.fuse = 0f;
-            if (!GameRules.spawnLaneIsSafe(o.x, px, 180f)) {
+            if (!GameRules.spawnLaneIsSafe(o.x, laneReference, 180f)) {
                 o.x = clamp(o.x + (o.x < W / 2f ? 220f : -220f), minX, maxX);
             }
         }
@@ -653,6 +654,13 @@ abstract class GameSpawner extends GameAudio {
     }
 
     void startGame() {
+        startGame(-1);
+    }
+
+    void startGame(int drillType) {
+        trainingType = drillType >= T_GREEN && drillType <= T_ARMOR ? drillType : -1;
+        trainingSpawnCount = 0;
+        activePointerId = android.view.MotionEvent.INVALID_POINTER_ID;
         setKeepScreenOn(true);
         // Чередуем два лупа между забегами, чтобы длинная сессия не звучала одинаково.
         musicTrack = (musicTrack + 1) & 1;
@@ -660,12 +668,12 @@ abstract class GameSpawner extends GameAudio {
             releaseMusic();
             initMusic();
         }
-        mode = progress.mode;
+        mode = trainingType >= 0 ? Progress.MODE_ZEN : progress.mode;
         hardcoreMode = mode == Progress.MODE_HARDCORE;
         zenMode = mode == Progress.MODE_ZEN;
         maxLives = hardcoreMode ? 1 : MAX_LIVES;
-        gameRnd = new Random();
-        pickupRnd = new Random();
+        gameRnd = trainingType >= 0 ? new Random(DRILL_SEED + trainingType) : new Random();
+        pickupRnd = trainingType >= 0 ? new Random(DRILL_SEED ^ 0x5049434BL) : new Random();
 
         obstacles.clear();
         pickups.clear();
@@ -751,6 +759,11 @@ abstract class GameSpawner extends GameAudio {
     }
 
     void resetMenu() {
+        if (trainingType >= 0) {
+            // No record, run history, or payout from an isolated drill.
+            scoreBanked = true;
+            trainingType = -1;
+        }
         finishPendingRun();
         setKeepScreenOn(false);
         boolean finishedRun = !scoreBanked && score > 0f;

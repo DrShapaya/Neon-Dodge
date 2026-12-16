@@ -18,6 +18,16 @@ abstract class HudLayer extends UiKit {
         float top = insetTop;
         float hy = top + 66f;
 
+        if (trainingType >= 0) {
+            textC(c, sAstName[trainingType], W / 2f, hy, 40f, UI_INK, tfBold, Paint.Align.CENTER);
+            textC(c, formatTime((int) Math.ceil(DRILL_DURATION - elapsed)), W / 2f,
+                    hy + 56f, 34f, UI_FOG, tfBold, Paint.Align.CENTER);
+            if (state == ST_PLAY && resumeTimer <= 0f) {
+                drawPauseControl(c);
+            }
+            return;
+        }
+
         // Счёт — Unbounded; под ним полоса «до рекорда», золотая после рекорда.
         updateShownScore();
         textGlow(c, shownScoreText, W / 2f, top + 112f, 96f,
@@ -161,6 +171,10 @@ abstract class HudLayer extends UiKit {
             hudEffect(c, P_DOUBLE, ex, ey, doubleTimer / doubleDuration(), doubleTimer);
         }
 
+        drawPauseControl(c);
+    }
+
+    private void drawPauseControl(Canvas c) {
         float bx = pauseBtnX();
         float by = pauseBtnY();
         boolean down = state == ST_PLAY && pressed(B_PAUSE);
@@ -272,7 +286,7 @@ abstract class HudLayer extends UiKit {
     }
 
     void drawTutorial(Canvas c) {
-        if (tutorialDone || elapsed > 6.5f) {
+        if (trainingType >= 0 || tutorialDone || elapsed > 6.5f) {
             return;
         }
         float a = clamp(elapsed / 0.6f, 0f, 1f)

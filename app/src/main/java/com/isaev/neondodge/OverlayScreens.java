@@ -34,7 +34,8 @@ abstract class OverlayScreens extends InfoScreens {
         text(c, sPause, cx, y, 58f, UI_INK, tfDisplay, Paint.Align.CENTER);
         y += 50f;
         updateShownScore();
-        text(c, sScore + " " + shownScoreText + "   ·   " + formatTime((int) elapsed),
+        String detail = trainingType >= 0 ? sAstName[trainingType] : sScore + " " + shownScoreText;
+        text(c, detail + "   ·   " + formatTime((int) elapsed),
                 cx, y, 26f, UI_FOG, tfMed, Paint.Align.CENTER);
         y += 98f;
 
@@ -86,6 +87,13 @@ abstract class OverlayScreens extends InfoScreens {
         boolean armed = exitArmed > 0f;
         float bh = 100f;
         float half = (inner - 18f) / 2f;
+        if (trainingType >= 0) {
+            ghostButton(c, B_TRAIN_REPLAY, cx - inner / 2f + half / 2f, y, half, bh,
+                    sTrainReplay, 0, false);
+            ghostButton(c, B_EXIT, cx + inner / 2f - half / 2f, y, half, bh,
+                    sTrainExit, 1, false);
+            return;
+        }
         if (!armed) {
             float rcx = cx - inner / 2f + half / 2f;
             ghostButton(c, B_PAUSE_RULES, rcx, y, half, bh, sRulesButton, 0, false);

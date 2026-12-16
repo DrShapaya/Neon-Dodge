@@ -44,6 +44,7 @@ abstract class GameRenderer extends GameLoop {
         boolean menuSurface = state == ST_MENU || state == ST_SETTINGS
                 || state == ST_STATS || state == ST_SKINS
                 || state == ST_HISTORY || state == ST_WORKSHOP || state == ST_PROFILE
+                || state == ST_TRAINING
                 || (state == ST_RULES && rulesReturn == ST_MENU);
         if (menuSurface) {
             layoutMenu();
@@ -75,6 +76,8 @@ abstract class GameRenderer extends GameLoop {
         }
         if (state == ST_MENU) {
             drawMenu(c);
+        } else if (state == ST_TRAINING) {
+            drawTraining(c);
         } else if (state == ST_SETTINGS) {
             drawSettings(c);
         } else if (state == ST_PROFILE) {

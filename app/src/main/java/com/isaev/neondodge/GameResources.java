@@ -22,6 +22,12 @@ abstract class GameResources extends GameCore {
         sNewRecord = context.getString(R.string.new_record);
         sPlayAgain = context.getString(R.string.play_again);
         sPause = context.getString(R.string.pause);
+        sTrainFree = context.getString(R.string.zen_free_play);
+        sTrainPick = context.getString(R.string.zen_drill_pick);
+        sTrainNoSave = context.getString(R.string.zen_drill_no_save);
+        sTrainReplay = context.getString(R.string.zen_drill_replay);
+        sTrainExit = context.getString(R.string.zen_drill_exit);
+        sTrainDone = context.getString(R.string.zen_drill_done);
         sTapContinue = context.getString(R.string.tap_continue);
         sTapStart = context.getString(R.string.tap_start);
         sTagline = context.getString(R.string.menu_tagline);

@@ -279,4 +279,10 @@
     <string name="stat_max_mult">макс. множитель</string>
     <string name="revive_with_ad">Возродиться за рекламу</string>
     <string name="ad_loading">Реклама ещё загружается</string>
+    <string name="zen_free_play">Свободный Дзен</string>
+    <string name="zen_drill_pick">Выберите астероид · 30 сек</string>
+    <string name="zen_drill_no_save">Одна схема на повтор · Без рекордов и неона</string>
+    <string name="zen_drill_replay">Повторить</string>
+    <string name="zen_drill_exit">Выйти</string>
+    <string name="zen_drill_done">Тренировка завершена</string>
 </resources>
