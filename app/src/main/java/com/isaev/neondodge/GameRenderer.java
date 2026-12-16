@@ -114,6 +114,7 @@ abstract class GameRenderer extends GameLoop {
     }
 
     void drawWorld(Canvas c) {
+        drawNexusFills(c);
         drawBossTelegraphs(c);
         drawBossConduits(c);
         drawBossBullets(c);
@@ -128,9 +129,43 @@ abstract class GameRenderer extends GameLoop {
         drawBombWave(c);
         drawEssenceHarvest(c);
         drawScorePops(c);
+        drawNexusRails(c);
         if (state != ST_OVER) {
             drawPlayer(c, px, py);
         }
+    }
+
+    void drawNexusFills(Canvas c) {
+        if (!nexusWindow.visible()) {
+            return;
+        }
+        NexusWindow.Phase phase = nexusWindow.phase;
+        pFill.setColor(phase == NexusWindow.Phase.STRIKE ? 0x91FF3E70
+                : phase == NexusWindow.Phase.BRACE ? 0x60FF3E70 : 0x32FF3E70);
+        c.drawRect(0f, 0f, nexusWindow.left(PLAYER_R), worldH, pFill);
+        c.drawRect(nexusWindow.right(PLAYER_R), 0f, W, worldH, pFill);
+        pFill.setColor(0x1855FFCB);
+        c.drawRect(nexusWindow.left(PLAYER_R), 0f, nexusWindow.right(PLAYER_R), worldH, pFill);
+    }
+
+    void drawNexusRails(Canvas c) {
+        if (!nexusWindow.visible()) {
+            return;
+        }
+        float left = nexusWindow.left(PLAYER_R);
+        float right = nexusWindow.right(PLAYER_R);
+        strokeStyle(0xFF102420, 13f);
+        c.drawLine(left, 0f, left, worldH, pStroke);
+        c.drawLine(right, 0f, right, worldH, pStroke);
+        strokeStyle(C_MINT, 5f);
+        c.drawLine(left, 0f, left, worldH, pStroke);
+        c.drawLine(right, 0f, right, worldH, pStroke);
+        strokeReset();
+        float labelY = worldH - insetBottom - 105f;
+        box(c, left + 8f, labelY - 25f, right - 8f, labelY + 25f, 16f,
+                0xE6102420, C_MINT);
+        textC(c, sNexusSafeWindow, nexusWindow.center, labelY, 25f, UI_INK,
+                tfBold, Paint.Align.CENTER);
     }
 
     void drawBombWave(Canvas c) {

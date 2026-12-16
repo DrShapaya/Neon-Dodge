@@ -161,9 +161,8 @@ abstract class GameSpawner extends GameAudio {
         bossBullets.clear();
         bossConduits.clear();
         essenceOrbs.clear();
-        bossZone = null;
-        bossZonesCompleted = 0;
-        bossZoneTimer = 0f;
+        nexusWindow.cancel();
+        nexusFanNext = false;
     }
 
     void spawnBoss(int minute) {
@@ -184,6 +183,8 @@ abstract class GameSpawner extends GameAudio {
 
         int stage = minute / 2;
         bossKind = (stage - 1) % 4;
+        nexusWindow.cancel();
+        nexusFanNext = false;
         bossActive = true;
         bossHp = 3;
         bossMaxHp = 3;
@@ -966,6 +967,9 @@ abstract class GameSpawner extends GameAudio {
         for (int i = obstacles.size() - 1; i >= 0; i--) {
             Obs o = obstacles.get(i);
             if (o.boss) {
+                if (bossKind == BOSS_KIND_NEXUS) {
+                    nexusWindow.cancel();
+                }
                 // Бомба оглушает босса и сбивает его выстрелы, но не уничтожает босса мгновенно
                 o.bounceFlash = 1f;
                 bossStunTimer = Math.max(bossStunTimer, 1.3f);

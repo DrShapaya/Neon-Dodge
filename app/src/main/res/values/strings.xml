@@ -279,4 +279,5 @@
     <string name="stat_max_mult">max multiplier</string>
     <string name="revive_with_ad">Revive by watching an ad</string>
     <string name="ad_loading">The ad is still loading</string>
+    <string name="nexus_safe_window">SAFE</string>
 </resources>

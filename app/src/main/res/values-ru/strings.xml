@@ -279,4 +279,5 @@
     <string name="stat_max_mult">макс. множитель</string>
     <string name="revive_with_ad">Возродиться за рекламу</string>
     <string name="ad_loading">Реклама ещё загружается</string>
+    <string name="nexus_safe_window">БЕЗОПАСНО</string>
 </resources>

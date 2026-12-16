@@ -85,6 +85,7 @@ abstract class GameResources extends GameCore {
         sPhaseActive = context.getString(R.string.bonus_phase_active);
         sDoubleActive = context.getString(R.string.bonus_double_active);
         sBossMultiplier = context.getString(R.string.boss_multiplier);
+        sNexusSafeWindow = context.getString(R.string.nexus_safe_window);
         sBossZone = context.getString(R.string.boss_zone);
         sBossReward = context.getString(R.string.boss_reward);
         sMiniBossToast = context.getString(R.string.mini_boss_toast);

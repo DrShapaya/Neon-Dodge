@@ -256,9 +256,9 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     float scoreRollupTimer;
     String bossAnnounceName = "";
 
-    int bossZonesCompleted;
-    float bossZoneTimer;
-    BossZone bossZone;
+    final NexusWindow nexusWindow = new NexusWindow();
+    boolean nexusFanNext;
+    String sNexusSafeWindow;
     final ArrayList<BossBullet> bossBullets = new ArrayList<>();
     boolean scoreBanked;
 

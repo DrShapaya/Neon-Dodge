@@ -851,6 +851,9 @@ abstract class GameLoop extends GameSpawner {
             flash = 0.45f;
             bossHp--;
             bossStunTimer = 1.15f + progress.conduitStunBonus();
+            if (bossKind == BOSS_KIND_NEXUS) {
+                nexusWindow.cancel();
+            }
             explode(boss.x, boss.y, 50, boss.color);
             addScorePop(boss.x, boss.y + 40f, sBossConduitLinked, C_GOLD);
 
@@ -994,29 +997,62 @@ abstract class GameLoop extends GameSpawner {
                 }
                 break;
 
-            case BOSS_KIND_NEXUS: // Комбинированный бой
+            case BOSS_KIND_NEXUS:
+                updateNexusAttack(boss, dt);
+                break;
             default:
-                boss.bossShotTimer -= dt;
-                if (boss.bossShotTimer <= 0f) {
-                    for (int s = -2; s <= 2; s++) {
-                        BossBullet b = new BossBullet();
-                        b.x = boss.x + s * 30f;
-                        b.y = boss.y + boss.r * 0.7f;
-                        b.vx = s * 65f;
-                        b.vy = 320f + boss.bossStage * 30f;
-                        b.r = 17f;
-                        b.color = boss.color;
-                        b.kind = (s == 0) ? BULLET_REFLECTABLE : BULLET_NORMAL;
-                        if (b.kind == BULLET_REFLECTABLE) {
-                            b.r = 24f;
-                            b.color = C_GOLD;
-                        }
-                        bossBullets.add(b);
-                    }
-                    boss.bossShotTimer = 1.8f;
-                }
                 break;
         }
+    }
+
+    private void updateNexusAttack(Obs boss, float dt) {
+        if (bossHp > 1) {
+            nexusWindow.cancel();
+            boss.bossShotTimer -= dt;
+            if (boss.bossShotTimer <= 0f) {
+                spawnNexusFan(boss);
+            }
+            return;
+        }
+
+        NexusWindow.Phase before = nexusWindow.phase;
+        if (before != NexusWindow.Phase.IDLE) {
+            nexusWindow.advance(dt);
+            if (nexusWindow.hits(px, PLAYER_R)) {
+                hitLaser();
+            }
+            if (before == NexusWindow.Phase.RECOVER && nexusWindow.phase == NexusWindow.Phase.IDLE) {
+                nexusFanNext = true;
+                boss.bossShotTimer = 0.25f;
+            }
+            return;
+        }
+
+        boss.bossShotTimer -= dt;
+        if (boss.bossShotTimer > 0f || !bossBullets.isEmpty()) {
+            return;
+        }
+        if (nexusFanNext) {
+            nexusFanNext = false;
+            spawnNexusFan(boss);
+        } else {
+            nexusWindow.begin(px, gameRnd.nextFloat());
+        }
+    }
+
+    private void spawnNexusFan(Obs boss) {
+        for (int s = -2; s <= 2; s++) {
+            BossBullet bullet = new BossBullet();
+            bullet.x = boss.x + s * 30f;
+            bullet.y = boss.y + boss.r * 0.7f;
+            bullet.vx = s * 65f;
+            bullet.vy = 320f + boss.bossStage * 30f;
+            bullet.r = s == 0 ? 24f : 17f;
+            bullet.color = s == 0 ? C_GOLD : boss.color;
+            bullet.kind = s == 0 ? BULLET_REFLECTABLE : BULLET_NORMAL;
+            bossBullets.add(bullet);
+        }
+        boss.bossShotTimer = 1.8f;
     }
 
     void updateBossProjectiles(Obs boss, float dt) {
@@ -1044,6 +1080,9 @@ abstract class GameLoop extends GameSpawner {
                 if (dist2(b.x, b.y, boss.x, boss.y) <= (boss.r + b.r) * (boss.r + b.r)) {
                     bossBullets.remove(i);
                     bossStunTimer = Math.max(bossStunTimer, 0.8f);
+                    if (bossKind == BOSS_KIND_NEXUS) {
+                        nexusWindow.cancel();
+                    }
                     explode(boss.x, boss.y, 28, C_MINT);
                     playSound(sndHit, 1.2f);
                     addScorePop(boss.x, boss.y + 45f, sBossReflect + " +500", C_MINT);
