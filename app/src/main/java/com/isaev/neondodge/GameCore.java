@@ -213,12 +213,7 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     float bossWobble;
 
     // Лазер
-    float bossLaserAimTimer;
-    float bossLaserFireTimer;
-    float bossLaserX;
-    float bossLaserY;
-    float bossLaserTargetX;
-    float bossLaserWidth = 26f;
+    final PrismLaser prismLaser = new PrismLaser();
 
     float bossStopY() {
         return Math.max(480f, insetTop + 440f);

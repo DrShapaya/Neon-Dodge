@@ -150,8 +150,7 @@ abstract class GameSpawner extends GameAudio {
         bossActive = false;
         bossHp = 3;
         bossStunTimer = 0f;
-        bossLaserAimTimer = 0f;
-        bossLaserFireTimer = 0f;
+        prismLaser.cancel();
         bossDashWarnTimer = 0f;
         bossDashTimer = 0f;
         bossSlowMoTimer = 0f;
@@ -189,8 +188,7 @@ abstract class GameSpawner extends GameAudio {
         bossMaxHp = 3;
         bossStunTimer = 0f;
         bossWobble = 0f;
-        bossLaserAimTimer = 0f;
-        bossLaserFireTimer = 0f;
+        prismLaser.cancel();
         bossDashWarnTimer = 0f;
         bossDashTimer = 0f;
         bossSpiralTimer = 0f;
@@ -969,6 +967,9 @@ abstract class GameSpawner extends GameAudio {
                 // Бомба оглушает босса и сбивает его выстрелы, но не уничтожает босса мгновенно
                 o.bounceFlash = 1f;
                 bossStunTimer = Math.max(bossStunTimer, 1.3f);
+                if (bossKind == BOSS_KIND_PRISM) {
+                    prismLaser.cancel();
+                }
                 o.bossShotTimer = Math.max(o.bossShotTimer, 2.0f);
                 continue;
             }

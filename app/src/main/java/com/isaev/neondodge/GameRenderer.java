@@ -128,6 +128,7 @@ abstract class GameRenderer extends GameLoop {
         drawBombWave(c);
         drawEssenceHarvest(c);
         drawScorePops(c);
+        drawPrismEdges(c);
         if (state != ST_OVER) {
             drawPlayer(c, px, py);
         }
@@ -192,21 +193,6 @@ abstract class GameRenderer extends GameLoop {
     }
 
     void drawBossTelegraphs(Canvas c) {
-        // 1. Прицельная линия лазера (Prism)
-        if (bossLaserAimTimer > 0f) {
-            float a = 0.5f + 0.5f * (float) Math.sin(time * 20f);
-            pStroke.setStyle(Paint.Style.STROKE);
-            pStroke.setStrokeWidth(4f);
-            pStroke.setColor(C_CYAN);
-            pStroke.setAlpha((int) (190f * a));
-            c.drawLine(bossLaserX, bossLaserY, bossLaserX, worldH, pStroke);
-
-            pFill.setColor(0x155FF3FF);
-            c.drawRect(bossLaserX - bossLaserWidth, bossLaserY,
-                    bossLaserX + bossLaserWidth, worldH, pFill);
-            pStroke.setStyle(Paint.Style.FILL);
-        }
-
         // 2. Предупреждающая полоса тарана (Striker)
         if (bossDashWarnTimer > 0f) {
             float a = 0.5f + 0.5f * (float) Math.sin(time * 24f);
@@ -227,19 +213,40 @@ abstract class GameRenderer extends GameLoop {
     }
 
     void drawBossLaser(Canvas c) {
-        if (bossLaserFireTimer > 0f) {
-            float laserW = bossLaserWidth * 2f;
-            pFill.setColor(0x445FF3FF);
-            c.drawRect(bossLaserX - laserW * 1.5f, bossLaserY,
-                    bossLaserX + laserW * 1.5f, worldH, pFill);
+        PrismLaser.Phase phase = prismLaser.phase;
+        boolean fire = phase == PrismLaser.Phase.FIRE;
+        if (phase != PrismLaser.Phase.TRACK && phase != PrismLaser.Phase.LOCK && !fire) {
+            return;
+        }
+        float x = prismLaser.x;
+        float y = prismLaser.startY;
+        pFill.setColor(fire ? 0x665FF3FF : phase == PrismLaser.Phase.LOCK ? 0x36FFD75E : 0x155FF3FF);
+        c.drawRect(prismLaser.left(PLAYER_R), y, prismLaser.right(PLAYER_R), worldH, pFill);
+        if (fire) {
+            pFill.setColor(0xFFE9FDFF);
+            c.drawRect(x - PrismLaser.BEAM_HALF_WIDTH, y,
+                    x + PrismLaser.BEAM_HALF_WIDTH, worldH, pFill);
+        }
+    }
 
-            pFill.setColor(C_CYAN);
-            c.drawRect(bossLaserX - laserW, bossLaserY,
-                    bossLaserX + laserW, worldH, pFill);
-
-            pFill.setColor(0xFFFFFFFF);
-            c.drawRect(bossLaserX - laserW * 0.4f, bossLaserY,
-                    bossLaserX + laserW * 0.4f, worldH, pFill);
+    void drawPrismEdges(Canvas c) {
+        PrismLaser.Phase phase = prismLaser.phase;
+        float y = prismLaser.startY;
+        if (phase == PrismLaser.Phase.TRACK) {
+            strokeStyle(0xB05FF3FF, 3f);
+            c.drawLine(prismLaser.x, y, prismLaser.x, worldH, pStroke);
+            strokeReset();
+        } else if (phase == PrismLaser.Phase.LOCK || phase == PrismLaser.Phase.FIRE) {
+            float l = prismLaser.left(PLAYER_R);
+            float r = prismLaser.right(PLAYER_R);
+            strokeStyle(0xFF09132B, 12f);
+            c.drawLine(l, y, l, worldH, pStroke);
+            c.drawLine(r, y, r, worldH, pStroke);
+            strokeStyle(phase == PrismLaser.Phase.LOCK ? C_GOLD : C_CYAN, 5f);
+            c.drawLine(l, y, l, worldH, pStroke);
+            c.drawLine(r, y, r, worldH, pStroke);
+            c.drawLine(l, y, r, y, pStroke);
+            strokeReset();
         }
     }
 

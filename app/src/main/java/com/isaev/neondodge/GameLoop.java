@@ -851,6 +851,7 @@ abstract class GameLoop extends GameSpawner {
             flash = 0.45f;
             bossHp--;
             bossStunTimer = 1.15f + progress.conduitStunBonus();
+            interruptPrismLaser(boss);
             explode(boss.x, boss.y, 50, boss.color);
             addScorePop(boss.x, boss.y + 40f, sBossConduitLinked, C_GOLD);
 
@@ -878,54 +879,8 @@ abstract class GameLoop extends GameSpawner {
 
     void updateBossAttacks(Obs boss, float dt) {
         switch (bossKind) {
-            case BOSS_KIND_PRISM: // Лазер + веер кристаллов
-                bossLaserY = boss.y + boss.r * 0.45f;
-                if (bossLaserFireTimer > 0f) {
-                    bossLaserFireTimer -= dt;
-                    if (py > bossLaserY && Math.abs(px - bossLaserX) < (bossLaserWidth + PLAYER_R * 0.72f)) {
-                        hitLaser();
-                    }
-                } else if (bossLaserAimTimer > 0f) {
-                    bossLaserAimTimer -= dt;
-                    bossLaserTargetX = px;
-                    bossLaserX += (bossLaserTargetX - bossLaserX) * Math.min(1f, dt * 5.5f);
-                    if (bossLaserAimTimer <= 0f) {
-                        bossLaserFireTimer = 0.48f;
-                        playSound(sndPower, 1.6f);
-                        shake = 20f;
-                    }
-                }
-
-                boss.bossShotTimer -= dt;
-                if (boss.bossShotTimer <= 0f) {
-                    int numShards = (bossHp <= 1) ? 6 : 5;
-                    float spread = 70f;
-                    float startAngle = -spread / 2f;
-                    float step = spread / (numShards - 1);
-                    float spd = 320f + boss.bossStage * 25f;
-
-                    for (int s = 0; s < numShards; s++) {
-                        float angle = (float) Math.toRadians(90f + startAngle + s * step);
-                        BossBullet b = new BossBullet();
-                        b.x = boss.x;
-                        b.y = boss.y + boss.r * 0.7f;
-                        b.vx = (float) Math.cos(angle) * spd;
-                        b.vy = (float) Math.sin(angle) * spd;
-                        b.r = 16f;
-                        b.color = boss.color;
-                        b.kind = (s == numShards / 2) ? BULLET_REFLECTABLE : BULLET_NORMAL;
-                        if (b.kind == BULLET_REFLECTABLE) {
-                            b.r = 24f;
-                            b.color = C_GOLD;
-                        }
-                        bossBullets.add(b);
-                    }
-                    boss.bossShotTimer = (bossHp <= 1) ? 1.7f : 2.3f;
-                    if (bossLaserAimTimer <= 0f && bossLaserFireTimer <= 0f) {
-                        bossLaserAimTimer = 1.1f;
-                        bossLaserX = px;
-                    }
-                }
+            case BOSS_KIND_PRISM:
+                updatePrismAttack(boss, dt);
                 break;
 
             case BOSS_KIND_VORTEX: // Спирали + притяжение
@@ -1019,6 +974,60 @@ abstract class GameLoop extends GameSpawner {
         }
     }
 
+    private void interruptPrismLaser(Obs boss) {
+        if (bossKind == BOSS_KIND_PRISM && prismLaser.phase != PrismLaser.Phase.IDLE) {
+            prismLaser.cancel();
+            boss.bossShotTimer = Math.max(0.5f, boss.bossShotTimer);
+        }
+    }
+
+    private void updatePrismAttack(Obs boss, float dt) {
+        float emitterY = boss.y + boss.r * 0.45f;
+        PrismLaser.Phase before = prismLaser.phase;
+        if (before == PrismLaser.Phase.IDLE) {
+            boss.bossShotTimer -= dt;
+            if (boss.bossShotTimer <= 0f && bossBullets.isEmpty()) {
+                prismLaser.begin(px, emitterY);
+            }
+            return;
+        }
+
+        prismLaser.advance(dt, px, emitterY);
+        if (prismLaser.phase == PrismLaser.Phase.FIRE) {
+            if (before != PrismLaser.Phase.FIRE) {
+                playSound(sndPower, 1.6f);
+                shake = 20f;
+            }
+            if (prismLaser.contains(px, py, worldH, PLAYER_R)) {
+                hitLaser();
+            }
+        }
+
+        if (before == PrismLaser.Phase.RECOVER && prismLaser.phase == PrismLaser.Phase.IDLE) {
+            spawnPrismFan(boss);
+            boss.bossShotTimer = bossHp <= 1 ? 1.7f : 2.3f;
+        }
+    }
+
+    private void spawnPrismFan(Obs boss) {
+        int count = bossHp <= 1 ? 6 : 5;
+        float spacing = 70f / (count - 1);
+        float speed = 320f + boss.bossStage * 25f;
+        for (int i = 0; i < count; i++) {
+            float angle = (float) Math.toRadians(55f + i * spacing);
+            BossBullet bullet = new BossBullet();
+            bullet.x = boss.x;
+            bullet.y = boss.y + boss.r * 0.7f;
+            bullet.vx = (float) Math.cos(angle) * speed;
+            bullet.vy = (float) Math.sin(angle) * speed;
+            boolean center = i == count / 2;
+            bullet.r = center ? 24f : 16f;
+            bullet.color = center ? C_GOLD : boss.color;
+            bullet.kind = center ? BULLET_REFLECTABLE : BULLET_NORMAL;
+            bossBullets.add(bullet);
+        }
+    }
+
     void updateBossProjectiles(Obs boss, float dt) {
         for (int i = bossBullets.size() - 1; i >= 0; i--) {
             BossBullet b = bossBullets.get(i);
@@ -1044,6 +1053,7 @@ abstract class GameLoop extends GameSpawner {
                 if (dist2(b.x, b.y, boss.x, boss.y) <= (boss.r + b.r) * (boss.r + b.r)) {
                     bossBullets.remove(i);
                     bossStunTimer = Math.max(bossStunTimer, 0.8f);
+                    interruptPrismLaser(boss);
                     explode(boss.x, boss.y, 28, C_MINT);
                     playSound(sndHit, 1.2f);
                     addScorePop(boss.x, boss.y + 45f, sBossReflect + " +500", C_MINT);
