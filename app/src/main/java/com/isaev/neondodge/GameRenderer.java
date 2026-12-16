@@ -159,16 +159,16 @@ abstract class GameRenderer extends GameLoop {
     }
 
     void drawBossHpBar(Canvas c) {
-        if (!bossActive && bossDeathPhase == 0) {
+        if (state == ST_PAUSE || (!bossActive && bossDeathPhase == 0)) {
             return;
         }
-        float barY = insetTop + 330f;
-        float barW = 460f;
-        float barH = 14f;
-        float left = W / 2f - barW / 2f;
-
-        String name = bossAnnounceName.isEmpty() ? getBossName(bossKind) : bossAnnounceName;
-        textC(c, name, W / 2f, barY - 14f, 22f, C_GOLD, tfDisplay, Paint.Align.CENTER);
+        // Share the HUD's centre slot. Its name can yield to a pickup cue;
+        // the HP segments remain visible regardless of effects or combo.
+        HudLayout layout = HudLayout.forHeight(worldH - insetTop - insetBottom);
+        float barY = insetTop + layout.stripY + 14f;
+        float barW = HudLayout.NOTICE_W;
+        float barH = 10f;
+        float left = HudLayout.NOTICE_X - barW / 2f;
 
         box(c, left - 4f, barY - 2f, left + barW + 4f, barY + barH + 2f, 6f, 0x44000000, 0x66FFFFFF);
 

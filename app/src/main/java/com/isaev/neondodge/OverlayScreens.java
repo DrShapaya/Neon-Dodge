@@ -24,8 +24,9 @@ abstract class OverlayScreens extends InfoScreens {
         float r = W - UI_PAD;
         float pw = r - l;
         float inner = pw - 96f;
-        float panelH = 744f;
-        float pt = Math.max(insetTop + 40f, (worldH - panelH) / 2f);
+        float safeHeight = worldH - insetTop - insetBottom;
+        float panelH = 950f;
+        float pt = insetTop + Math.max(0f, (safeHeight - panelH) / 2f);
         box(c, l, pt, r, pt + panelH, 44f, 0xF00E1630, UI_LINE);
         tube(c, W / 2f - 90f, pt, W / 2f + 90f, pt, C_CYAN, 4f);
 
@@ -34,9 +35,12 @@ abstract class OverlayScreens extends InfoScreens {
         text(c, sPause, cx, y, 58f, UI_INK, tfDisplay, Paint.Align.CENTER);
         y += 50f;
         updateShownScore();
-        text(c, sScore + " " + shownScoreText + "   ·   " + formatTime((int) elapsed),
-                cx, y, 26f, UI_FOG, tfMed, Paint.Align.CENTER);
-        y += 98f;
+        String summary = sScore + " " + shownScoreText + "   ·   " + formatTime((int) elapsed)
+                + "   ·   " + sBest + " " + fmt(progress.bestForMode(mode));
+        float size = HudLayout.fit(28f, measure(summary, 28f, tfMed), inner);
+        text(c, summary, cx, y, size, UI_FOG, tfMed, Paint.Align.CENTER);
+        drawFactorBreakdown(c, cx, y + 51f, inner);
+        y += 304f;
 
         primaryButton(c, B_CONTINUE, cx, y, inner, 132f, sTapContinue, C_CYAN, 0.5f);
         y += 66f + 92f;
@@ -93,6 +97,30 @@ abstract class OverlayScreens extends InfoScreens {
         float ew = armed ? inner : half;
         float ecx = armed ? cx : cx + inner / 2f - half / 2f;
         ghostButton(c, B_EXIT, ecx, y, ew, bh, armed ? sExitConfirm : sToMenu, 1, armed);
+    }
+
+    private void drawFactorBreakdown(Canvas c, float cx, float y, float width) {
+        String total = sHudTotal + " ×" + fmtMult(currentScoreFactor());
+        textC(c, total, cx, y, 35f, C_CYAN, tfBlack, Paint.Align.CENTER);
+        float col = (width - 52f) / 2f;
+        float left = cx - width / 2f;
+        float right = left + col + 52f;
+        y += 47f;
+        drawFactor(c, left, y, col, sBonusName[P_STAR], scoreMult);
+        drawFactor(c, left, y + 42f, col, sHudNear, closeMult);
+        drawFactor(c, left, y + 84f, col, sHudStart, levelMult);
+        drawFactor(c, right, y, col, sModeNames[mode], hardcoreMode ? HARDCORE_MULT : 1f);
+        drawFactor(c, right, y + 42f, col, sBossMultiplier, bossMult);
+        drawFactor(c, right, y + 84f, col, sHudBoost,
+                doubleTimer > 0f ? progress.temporaryMultiplier() : 1f);
+    }
+
+    private void drawFactor(Canvas c, float x, float y, float width, String label, float factor) {
+        String value = "×" + fmtMult(factor);
+        float size = HudLayout.fit(30f, measure(label, 30f, tfMed),
+                width - measure(value, 30f, tfBold) - 16f);
+        textC(c, label, x, y, size, UI_FOG, tfMed, Paint.Align.LEFT);
+        textC(c, value, x + width, y, 30f, factor > 1f ? C_CYAN : UI_INK, tfBold, Paint.Align.RIGHT);
     }
 
     /** Кнопка-строка паузы: иконка и подпись; danger — красное предупреждение. */

@@ -3,6 +3,10 @@
     <string name="app_name">Neon Dodge</string>
     <string name="score">Счёт</string>
     <string name="best">Рекорд</string>
+    <string name="hud_total">Общий</string>
+    <string name="hud_near">Пролёт</string>
+    <string name="hud_boost">Усиление</string>
+    <string name="hud_start">Старт</string>
     <string name="game_over">Забег окончен</string>
     <string name="new_record">Новый рекорд!</string>
     <string name="play_again">Ещё раз</string>

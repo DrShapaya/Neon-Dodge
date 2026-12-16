@@ -416,6 +416,7 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
 
     String sScore;
     String sBest;
+    String sHudTotal, sHudNear, sHudBoost, sHudStart;
     String sGameOver;
     String sNewRecord;
     String sPlayAgain;
@@ -787,13 +788,6 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     float mPlanetTop = 1400f;
     float mOrbitRx = 360f;
     float mOrbitRy = 200f;
-
-    int hudBestValue = -1;
-    String hudBestText = "";
-    int hudMultTenths = -1;
-    String hudMultText = "x1.0";
-    int hudCloseTenths = -1;
-    String hudCloseText = "x1.0";
 
     {
         for (int i = 0; i < MAX_HITS; i++) {

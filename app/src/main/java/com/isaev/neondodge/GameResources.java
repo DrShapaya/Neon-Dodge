@@ -18,6 +18,10 @@ abstract class GameResources extends GameCore {
     void loadStrings(Context context) {
         sScore = context.getString(R.string.score);
         sBest = context.getString(R.string.best);
+        sHudTotal = context.getString(R.string.hud_total);
+        sHudNear = context.getString(R.string.hud_near);
+        sHudBoost = context.getString(R.string.hud_boost);
+        sHudStart = context.getString(R.string.hud_start);
         sGameOver = context.getString(R.string.game_over);
         sNewRecord = context.getString(R.string.new_record);
         sPlayAgain = context.getString(R.string.play_again);

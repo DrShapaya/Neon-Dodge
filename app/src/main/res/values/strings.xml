@@ -3,6 +3,10 @@
     <string name="app_name">Neon Dodge</string>
     <string name="score">Score</string>
     <string name="best">Best</string>
+    <string name="hud_total">Total</string>
+    <string name="hud_near">Near miss</string>
+    <string name="hud_boost">Boost</string>
+    <string name="hud_start">Start</string>
     <string name="game_over">Run over</string>
     <string name="new_record">New record!</string>
     <string name="play_again">Play again</string>

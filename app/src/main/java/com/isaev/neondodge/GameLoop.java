@@ -545,11 +545,16 @@ abstract class GameLoop extends GameSpawner {
         return slowTimer > 0f ? SLOW_SCALE : 1f;
     }
 
-    float scoreFactor() {
+    // The HUD can read this without recording a new run maximum on a draw frame.
+    float currentScoreFactor() {
         float f = scoreMult * closeMult * bossMult * levelMult
                 * (hardcoreMode ? HARDCORE_MULT : 1f)
                 * (doubleTimer > 0f ? progress.temporaryMultiplier() : 1f);
-        f = Math.min(f, 25000f);
+        return Math.min(f, 25000f);
+    }
+
+    float scoreFactor() {
+        float f = currentScoreFactor();
         if (state == ST_PLAY) {
             runMaxOverallMult = Math.max(runMaxOverallMult, f);
         }
