@@ -215,6 +215,9 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     // Лазер
     float bossLaserAimTimer;
     float bossLaserFireTimer;
+    boolean bossLaserContact;
+    boolean bossDashContact;
+    int cleanCombo;
     float bossLaserX;
     float bossLaserY;
     float bossLaserTargetX;
@@ -875,6 +878,10 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
         float splitY;
         int color;
         boolean passed;
+        boolean touchingPlayer;
+        boolean phaseContact;
+        boolean otherContact;
+        boolean nearPlayer;
         boolean mineArmed;
         boolean canSplit;
         boolean boss;

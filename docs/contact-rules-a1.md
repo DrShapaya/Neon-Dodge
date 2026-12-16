@@ -1,0 +1,10 @@
+# A1: contact and avoidance
+
+All five sources (ordinary and boss bodies, mine blast, Apex ram, Prism laser and projectiles) resolve in this order: inactive run → phase → current invulnerability → shield → Zen training contact or damage. A phase/iframe contact never spends a shield. In Zen a shield still blocks and is consumed; a bare contact clears the active combo and softens multipliers without spending a life. A fatal contact can trigger the installed emergency phase once, as before.
+
+- Ordinary body protection is evaluated on entry into overlap, not every frame. Separation can start a new contact. Boss body contact is skipped during the Apex ram; the ram and Prism beam latch for each pulse. A projectile resolves and is removed on first contact, even if it is blocked. A mine blasts once.
+- A falling obstacle cannot settle avoidance before it clears the body's vertical hit distance. A resolved body hit or blocking shield/invulnerability contact disqualifies that obstacle from avoidance credit. Phase-assisted near passes still advance the active score combo and close multiplier; they do not count toward clean passed obstacles or clean best combo. No profile schema change; previous historical bests are retained. A genuine second approach after separation is a new contact, not a penalty repeat inside the original overlap.
+- Beam and ram tests preserve their existing geometry (horizontal rails with the player-radius margin for the beam, moving combined-radius circle for the ram); mine blast uses combined radii. When merging with visual V1, keep its shared geometry helpers in both the renderer and these contact call sites and its inclusive/exclusive edge tests together.
+- A2 changes where/when obstacles spawn, not how contacts settle. New obstacles/fragments start with zeroed contact flags. A3 changes how the finger leads the sphere; classify gameplay by simulated sphere position (`px, py`), never by desired touch coordinates.
+
+The source-specific hit feedback and grace durations remain separate from protection precedence. The score/reward tables and run persistence format are unchanged.

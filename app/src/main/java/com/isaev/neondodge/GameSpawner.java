@@ -152,6 +152,7 @@ abstract class GameSpawner extends GameAudio {
         bossStunTimer = 0f;
         bossLaserAimTimer = 0f;
         bossLaserFireTimer = 0f;
+        bossLaserContact = bossDashContact = false;
         bossDashWarnTimer = 0f;
         bossDashTimer = 0f;
         bossSlowMoTimer = 0f;
@@ -191,6 +192,7 @@ abstract class GameSpawner extends GameAudio {
         bossWobble = 0f;
         bossLaserAimTimer = 0f;
         bossLaserFireTimer = 0f;
+        bossLaserContact = bossDashContact = false;
         bossDashWarnTimer = 0f;
         bossDashTimer = 0f;
         bossSpiralTimer = 0f;
@@ -352,52 +354,53 @@ abstract class GameSpawner extends GameAudio {
         pickups.add(p);
     }
 
-    void hit(Obs o) {
-        // В «Дзене» щит всё равно расходуется: он поглощает столкновение,
-        // поэтому предмет не превращается в вечное декоративное кольцо.
-        if (shieldCharges > 0) {
+    ContactRules.Outcome contact(ContactRules.Source source, float x, float y, int color) {
+        ContactRules.Outcome outcome = ContactRules.resolve(state == ST_PLAY, phaseTimer > 0f,
+                invuln > 0f, shieldCharges > 0, zenMode);
+        if (outcome != ContactRules.Outcome.NO_EFFECT) cleanCombo = 0;
+        if (!ContactRules.impact(outcome)) return outcome;
+
+        boolean beam = source == ContactRules.Source.LASER;
+        boolean projectile = source == ContactRules.Source.PROJECTILE;
+        if (outcome == ContactRules.Outcome.SHIELD) {
             shieldCharges--;
-            if (countsPersistentProgress()) {
-                progress.shieldBlocks++;
+            if (countsPersistentProgress()) progress.shieldBlocks++;
+            invuln = (beam ? 1.3f : 1.2f) + progress.shieldInvulnBonus();
+            explode(px, py, beam ? 24 : 22, C_MINT);
+            if (!beam && !projectile) {
+                shake = 24f;
+                flash = .55f;
+                explode(x, y, 14, color);
+                buzz(35);
             }
-            shake = 24f;
-            flash = 0.55f;
-            invuln = 1.2f + progress.shieldInvulnBonus();
-            explode(px, py, 22, C_MINT);
-            explode(o.x, o.y, 14, o.color);
-            playSound(sndPower, 0.85f);
-            buzz(35);
+            playSound(sndPower, .85f);
             toast(sShieldBlocked);
             checkProgress();
-            return;
-        }
-        if (zenMode) {
-            combo = 0;
-            comboTimer = 0f;
-            comboPop = 0f;
-            softenMultipliersAfterHit();
-            shake = 18f;
-            flash = 0.45f;
-            invuln = 1.2f;
-            explode(px, py, 10, C_CYAN);
-            explode(o.x, o.y, 10, o.color);
-            playSound(sndHit, 1.2f);
-            buzz(22);
-            return;
+            return outcome;
         }
 
-        combo = 0;
-        comboTimer = 0f;
-        comboPop = 0f;
+        combo = cleanCombo = 0;
+        comboTimer = comboPop = 0f;
         softenMultipliersAfterHit();
+        if (outcome == ContactRules.Outcome.ZEN_CONTACT) {
+            invuln = beam ? 1.4f : 1.2f;
+            shake = beam ? 20f : 18f;
+            flash = beam ? .5f : .45f;
+            explode(px, py, beam ? 14 : 10, C_CYAN);
+            if (!beam) explode(x, y, 10, color);
+            playSound(sndHit, beam ? 1.1f : 1.2f);
+            buzz(beam ? 25 : 22);
+            return outcome;
+        }
 
         lives--;
+        if (beam) hitStop = .08f;
+        invuln = beam ? 1.6f : 1.7f;
         shake = 30f;
-        flash = 1f;
-        invuln = 1.7f;
-        explode(px, py, 18, C_CYAN);
-        explode(o.x, o.y, 16, o.color);
-        playSound(sndHit, 0.9f + rnd.nextFloat() * 0.25f);
+        flash = beam ? .6f : 1f;
+        explode(px, py, beam ? 28 : 18, beam ? C_RED : C_CYAN);
+        if (!beam) explode(x, y, projectile ? 12 : 16, color);
+        playSound(sndHit, beam ? 1f : projectile ? .9f : .9f + rnd.nextFloat() * .25f);
         buzz(45);
         if (lives <= 0) {
             if (!emergencyPhaseUsed && progress.hasEmergencyPhase()) {
@@ -407,11 +410,12 @@ abstract class GameSpawner extends GameAudio {
                 phaseTimer = invuln;
                 toast(sWorkshopEmergencyPhase);
                 playSound(sndPower, 1.4f);
-                flash = 0.7f;
-                return;
+                flash = .7f;
+            } else {
+                gameOver();
             }
-            gameOver();
         }
+        return outcome;
     }
 
     /** A hit still costs the score multiplier, but keeps half of close-play progress. */
@@ -689,7 +693,7 @@ abstract class GameSpawner extends GameAudio {
         overTime = 0f;
         newRecord = false;
         shownScore = -1;
-        combo = 0;
+        combo = cleanCombo = 0;
         comboTimer = 0f;
         comboPop = 0f;
         lastLevel = 0;
@@ -783,7 +787,7 @@ abstract class GameSpawner extends GameAudio {
         revivePending = false;
         reviveUsed = false;
         newRecord = false;
-        combo = 0;
+        combo = cleanCombo = 0;
         comboTimer = 0f;
         comboPop = 0f;
         scoreMult = 1f;
@@ -855,9 +859,6 @@ abstract class GameSpawner extends GameAudio {
     }
 
     void checkProgress() {
-        if (countsPersistentProgress() && combo > progress.bestCombo) {
-            progress.bestCombo = combo;
-        }
         if (countsPersistentProgress() && (int) elapsed > progress.bestTime) {
             progress.bestTime = (int) elapsed;
         }

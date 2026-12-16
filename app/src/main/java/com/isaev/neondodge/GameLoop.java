@@ -291,7 +291,7 @@ abstract class GameLoop extends GameSpawner {
         if (comboTimer > 0f) {
             comboTimer -= dt;
             if (comboTimer <= 0f) {
-                combo = 0;
+                combo = cleanCombo = 0;
             }
         }
 
@@ -442,7 +442,9 @@ abstract class GameLoop extends GameSpawner {
         }
 
         updateObstacles(dt);
+        if (state != ST_PLAY) return;
         updateBossMechanics(sdt);
+        if (state != ST_PLAY) return;
         updatePickups(dt);
 
         checkTimer -= dt;
@@ -598,15 +600,20 @@ abstract class GameLoop extends GameSpawner {
                         shake = Math.max(shake, 20f);
                         flash = 0.25f;
                         float blastR = MINE_BLAST_R + PLAYER_R;
+                        obstacles.remove(i);
                         if (dist2(o.x, o.y, px, py) <= blastR * blastR) {
-                            hit(o);
-                        } else {
+                            contact(ContactRules.Source.MINE, o.x, o.y, o.color);
+                            if (state != ST_PLAY) return;
+                        } else if (!o.phaseContact && !o.otherContact && invuln <= 0f) {
                             float pts = award(70f);
                             addScorePop(o.x, o.y, "+" + fmt((int) pts), C_LIME);
                             combo++;
                             comboTimer = 1.8f + progress.comboExtraTime();
+                            if (!o.passed && phaseTimer <= 0f) {
+                                runDodged++;
+                                if (countsPersistentProgress()) progress.dodged++;
+                            }
                         }
-                        obstacles.remove(i);
                         continue;
                     }
                 }
@@ -668,70 +675,86 @@ abstract class GameLoop extends GameSpawner {
                 }
             }
 
-            if (!o.passed && o.y > py + PLAYER_R * 0.5f) {
-                o.passed = true;
-                runDodged++;
-                if (countsPersistentProgress()) {
-                    progress.dodged++;
+            // Apex owns contact while ramming; do not also hit its ordinary body.
+            boolean dash = o.boss && bossKind == BOSS_KIND_STRIKER && bossDashTimer > 0f;
+            float bodyRadius = (o.r + PLAYER_R) * .80f;
+            boolean overlaps = dist2(o.x, o.y, px, py) < bodyRadius * bodyRadius;
+            if (!dash && overlaps && !o.touchingPlayer) {
+                o.touchingPlayer = true;
+                float x = o.x, y = o.y;
+                int color = o.color;
+                ContactRules.Outcome expected = ContactRules.resolve(true, phaseTimer > 0f,
+                        invuln > 0f, shieldCharges > 0, zenMode);
+                boolean repairableArmor = !o.boss && o.type == T_ARMOR && !zenMode
+                        && expected == ContactRules.Outcome.SHIELD;
+                if (repairableArmor) {
+                    o.armorHits = GameRules.nextArmorHits(o.armorHits);
+                    o.bounceFlash = 1f;
                 }
-                float dx = Math.abs(o.x - px);
-                // В фазе или при обычном уклонении без урона засчитываем комбо
-                if ((phaseTimer > 0f || invuln <= 0f) && dx < o.r + PLAYER_R + 92f) {
-                    combo++;
-                    if (combo > runMaxCombo) {
-                        runMaxCombo = combo;
-                    }
-                    if (countsPersistentProgress() && combo > progress.bestCombo) {
-                        progress.bestCombo = combo;
-                    }
-                    comboTimer = 2.2f + progress.comboExtraTime();
-                    comboPop = 1f;
-                    if (!hintComboShown) {
-                        hintComboShown = true;
-                        prefs.edit().putBoolean("hint_combo", true).apply();
-                        toast(sHintCombo);
-                    }
-                    closeMult = Math.min(CLOSE_MULT_CAP, closeMult + progress.closeMultiplierStep());
-                    float comboPoints = award(5f * combo);
-                    addScorePop(o.x, py - 70f, "+" + fmt((int) comboPoints), C_GOLD);
-                    for (int k = 0; k < 3; k++) {
-                        addParticle(o.x + (rnd.nextFloat() - 0.5f) * o.r,
-                                py - 10f + (rnd.nextFloat() - 0.5f) * 30f,
-                                (rnd.nextFloat() - 0.5f) * 130f,
-                                -40f - rnd.nextFloat() * 90f,
-                                0.35f + rnd.nextFloat() * 0.30f,
-                                2f + rnd.nextFloat() * 3f,
-                                0xCCFFD75E, 0f);
-                    }
-                }
+                boolean consume = !o.boss && !repairableArmor && ContactRules.impact(expected);
+                if (consume) obstacles.remove(i);
+                ContactRules.Outcome result = contact(ContactRules.Source.BODY, x, y, color);
+                if (result == ContactRules.Outcome.PHASE) o.phaseContact = true;
+                else if (result != ContactRules.Outcome.NO_EFFECT) o.otherContact = true;
+                if (repairableArmor) toast(sArmorCracked);
+                if (state != ST_PLAY) return;
+                if (consume) continue;
+            } else if (!overlaps) {
+                o.touchingPlayer = false;
             }
 
-            if (phaseTimer <= 0f && invuln <= 0f && state == ST_PLAY) {
-                float rr = o.r * 0.80f + PLAYER_R * 0.80f;
-                if (dist2(o.x, o.y, px, py) < rr * rr) {
-                    boolean survivesShield = (o.type == T_ARMOR || o.boss)
-                            && shieldCharges > 0 && !zenMode;
-                    if (o.type == T_ARMOR && survivesShield) {
-                        o.armorHits = GameRules.nextArmorHits(o.armorHits);
-                        o.bounceFlash = 1f;
-                        toast(sArmorCracked);
-                        hit(o);
-                        continue;
+            if (!o.boss && !o.mineArmed && !o.passed) {
+                float dx = Math.abs(o.x - px);
+                float dy = o.y - py;
+                if (Math.abs(dy) <= bodyRadius && dx < o.r + PLAYER_R + 92f) {
+                    o.nearPlayer = true;
+                    if (phaseTimer > 0f) o.phaseContact = true;
+                }
+                // Don't settle a pass while the obstacle's body can still hit the sphere.
+                if (dy > bodyRadius) {
+                    o.passed = true;
+                    boolean phase = o.phaseContact || phaseTimer > 0f;
+                    ContactRules.Pass pass = ContactRules.pass(phase, o.otherContact,
+                            invuln > 0f && !phase, o.nearPlayer);
+                    if (pass == ContactRules.Pass.CLEAN || pass == ContactRules.Pass.NEAR) {
+                        runDodged++;
+                        if (countsPersistentProgress()) progress.dodged++;
                     }
-                    if (o.boss) {
-                        hit(o);
-                        continue;
+                    if (pass == ContactRules.Pass.NEAR || pass == ContactRules.Pass.PHASE_NEAR) {
+                        rewardNearPass(o, pass == ContactRules.Pass.NEAR);
                     }
-                    if (!survivesShield) {
-                        obstacles.remove(i);
-                    }
-                    hit(o);
-                    continue;
                 }
             }
             if (o.y - o.r > worldH + 100f) {
                 obstacles.remove(i);
             }
+        }
+    }
+
+    private void rewardNearPass(Obs o, boolean clean) {
+        combo++;
+        if (clean) {
+            cleanCombo++;
+            runMaxCombo = Math.max(runMaxCombo, cleanCombo);
+            if (countsPersistentProgress()) progress.bestCombo = Math.max(progress.bestCombo, cleanCombo);
+        } else {
+            cleanCombo = 0;
+        }
+        comboTimer = 2.2f + progress.comboExtraTime();
+        comboPop = 1f;
+        if (!hintComboShown) {
+            hintComboShown = true;
+            prefs.edit().putBoolean("hint_combo", true).apply();
+            toast(sHintCombo);
+        }
+        closeMult = Math.min(CLOSE_MULT_CAP, closeMult + progress.closeMultiplierStep());
+        float comboPoints = award(5f * combo);
+        addScorePop(o.x, py - 70f, "+" + fmt((int) comboPoints), C_GOLD);
+        for (int k = 0; k < 3; k++) {
+            addParticle(o.x + (rnd.nextFloat() - .5f) * o.r,
+                    py - 10f + (rnd.nextFloat() - .5f) * 30f,
+                    (rnd.nextFloat() - .5f) * 130f, -40f - rnd.nextFloat() * 90f,
+                    .35f + rnd.nextFloat() * .30f, 2f + rnd.nextFloat() * 3f, 0xCCFFD75E, 0f);
         }
     }
 
@@ -873,7 +896,7 @@ abstract class GameLoop extends GameSpawner {
         }
 
         // 4. Обновление снарядов босса
-        updateBossProjectiles(boss, dt);
+        if (state == ST_PLAY) updateBossProjectiles(boss, dt);
     }
 
     void updateBossAttacks(Obs boss, float dt) {
@@ -882,8 +905,11 @@ abstract class GameLoop extends GameSpawner {
                 bossLaserY = boss.y + boss.r * 0.45f;
                 if (bossLaserFireTimer > 0f) {
                     bossLaserFireTimer -= dt;
-                    if (py > bossLaserY && Math.abs(px - bossLaserX) < (bossLaserWidth + PLAYER_R * 0.72f)) {
-                        hitLaser();
+                    if (!bossLaserContact && py > bossLaserY
+                            && Math.abs(px - bossLaserX) < (bossLaserWidth + PLAYER_R * 0.72f)) {
+                        bossLaserContact = true;
+                        contact(ContactRules.Source.LASER, bossLaserX, bossLaserY, C_CYAN);
+                        if (state != ST_PLAY) return;
                     }
                 } else if (bossLaserAimTimer > 0f) {
                     bossLaserAimTimer -= dt;
@@ -891,6 +917,7 @@ abstract class GameLoop extends GameSpawner {
                     bossLaserX += (bossLaserTargetX - bossLaserX) * Math.min(1f, dt * 5.5f);
                     if (bossLaserAimTimer <= 0f) {
                         bossLaserFireTimer = 0.48f;
+                        bossLaserContact = false;
                         playSound(sndPower, 1.6f);
                         shake = 20f;
                     }
@@ -951,7 +978,7 @@ abstract class GameLoop extends GameSpawner {
 
             case BOSS_KIND_STRIKER: // Тараны + дуговые лезвия
                 if (bossDashTimer > 0f) {
-                    bossDashTimer -= dt;
+                    bossDashTimer = Math.max(0f, bossDashTimer - dt);
                     boss.x = bossDashX;
                     float dashProgress = 1f - bossDashTimer / 0.65f;
                     if (dashProgress < 0.5f) {
@@ -959,13 +986,18 @@ abstract class GameLoop extends GameSpawner {
                     } else {
                         boss.y = bossDashTargetY - (bossDashTargetY - bossDashStartY) * ((dashProgress - 0.5f) * 2f);
                     }
-                    if (dist2(boss.x, boss.y, px, py) < (boss.r + PLAYER_R) * (boss.r + PLAYER_R)) {
-                        hit(boss);
+                    if (!bossDashContact
+                            && dist2(boss.x, boss.y, px, py) < (boss.r + PLAYER_R) * (boss.r + PLAYER_R)) {
+                        bossDashContact = true;
+                        boss.touchingPlayer = true;
+                        contact(ContactRules.Source.DASH, boss.x, boss.y, boss.color);
+                        if (state != ST_PLAY) return;
                     }
                 } else if (bossDashWarnTimer > 0f) {
                     bossDashWarnTimer -= dt;
                     if (bossDashWarnTimer <= 0f) {
                         bossDashTimer = 0.65f;
+                        bossDashContact = boss.touchingPlayer;
                         boss.x = bossDashX;
                         bossDashStartY = boss.y;
                         bossDashTargetY = groundY() - 40f;
@@ -1076,9 +1108,10 @@ abstract class GameLoop extends GameSpawner {
                     }
                 }
 
-                if (invuln <= 0f && dist2(b.x, b.y, px, py) < (b.r + PLAYER_R) * (b.r + PLAYER_R)) {
+                if (dist2(b.x, b.y, px, py) <= (b.r + PLAYER_R) * (b.r + PLAYER_R)) {
                     bossBullets.remove(i);
-                    hitBossBullet(b);
+                    contact(ContactRules.Source.PROJECTILE, b.x, b.y, b.color);
+                    if (state != ST_PLAY) return;
                     continue;
                 }
             }
@@ -1209,119 +1242,6 @@ abstract class GameLoop extends GameSpawner {
                 spawnPauseTimer = 1.2f;
                 bossSlowMoTimer = 0f;
             }
-        }
-    }
-
-    void hitLaser() {
-        if (invuln > 0f || phaseTimer > 0f || state != ST_PLAY) {
-            return;
-        }
-        if (shieldCharges > 0) {
-            shieldCharges--;
-            if (countsPersistentProgress()) {
-                progress.shieldBlocks++;
-            }
-            invuln = 1.3f + progress.shieldInvulnBonus();
-            explode(px, py, 24, C_MINT);
-            playSound(sndPower, 0.85f);
-            toast(sShieldBlocked);
-            checkProgress();
-            return;
-        }
-        if (zenMode) {
-            combo = 0;
-            comboTimer = 0f;
-            comboPop = 0f;
-            softenMultipliersAfterHit();
-            shake = 20f;
-            flash = 0.5f;
-            invuln = 1.4f;
-            explode(px, py, 14, C_CYAN);
-            playSound(sndHit, 1.1f);
-            buzz(25);
-            return;
-        }
-        combo = 0;
-        comboTimer = 0f;
-        comboPop = 0f;
-        softenMultipliersAfterHit();
-        lives--;
-        hitStop = 0.08f;
-        invuln = 1.6f;
-        shake = 30f;
-        flash = 0.6f;
-        explode(px, py, 28, C_RED);
-        playSound(sndHit, 1.0f);
-        buzz(45);
-        if (lives <= 0) {
-            if (!emergencyPhaseUsed && progress.hasEmergencyPhase()) {
-                emergencyPhaseUsed = true;
-                lives = 1;
-                invuln = progress.emergencyPhaseDuration();
-                phaseTimer = invuln;
-                toast(sWorkshopEmergencyPhase);
-                playSound(sndPower, 1.4f);
-                flash = 0.7f;
-                return;
-            }
-            gameOver();
-        }
-    }
-
-    void hitBossBullet(BossBullet bullet) {
-        if (invuln > 0f || phaseTimer > 0f || state != ST_PLAY) {
-            return;
-        }
-        if (shieldCharges > 0) {
-            shieldCharges--;
-            if (countsPersistentProgress()) {
-                progress.shieldBlocks++;
-            }
-            invuln = 1.2f + progress.shieldInvulnBonus();
-            explode(px, py, 22, C_MINT);
-            playSound(sndPower, 0.85f);
-            toast(sShieldBlocked);
-            checkProgress();
-            return;
-        }
-        if (zenMode) {
-            combo = 0;
-            comboTimer = 0f;
-            comboPop = 0f;
-            softenMultipliersAfterHit();
-            shake = 18f;
-            flash = 0.45f;
-            invuln = 1.2f;
-            explode(px, py, 10, C_CYAN);
-            explode(bullet.x, bullet.y, 10, bullet.color);
-            playSound(sndHit, 1.2f);
-            buzz(22);
-            return;
-        }
-        combo = 0;
-        comboTimer = 0f;
-        comboPop = 0f;
-        softenMultipliersAfterHit();
-        lives--;
-        invuln = 1.7f;
-        shake = 30f;
-        flash = 1f;
-        explode(px, py, 18, C_CYAN);
-        explode(bullet.x, bullet.y, 12, bullet.color);
-        playSound(sndHit, 0.9f);
-        buzz(45);
-        if (lives <= 0) {
-            if (!emergencyPhaseUsed && progress.hasEmergencyPhase()) {
-                emergencyPhaseUsed = true;
-                lives = 1;
-                invuln = progress.emergencyPhaseDuration();
-                phaseTimer = invuln;
-                toast(sWorkshopEmergencyPhase);
-                playSound(sndPower, 1.4f);
-                flash = 0.7f;
-                return;
-            }
-            gameOver();
         }
     }
 
