@@ -147,6 +147,7 @@ abstract class GameSpawner extends GameAudio {
     }
 
     void cleanBossState() {
+        if (bossActive || bossDeathPhase != 0) encounter.finished();
         bossActive = false;
         bossHp = 3;
         bossStunTimer = 0f;
@@ -167,6 +168,11 @@ abstract class GameSpawner extends GameAudio {
     }
 
     void spawnBoss(int minute) {
+        if (bossActive || bossDeathPhase != 0) return;
+        for (Obs obstacle : obstacles) {
+            if (obstacle.boss) return;
+        }
+        lastBossMinute = minute;
         // Очистить все падающие обычные камни
         for (int i = obstacles.size() - 1; i >= 0; i--) {
             Obs obs = obstacles.get(i);
@@ -715,6 +721,7 @@ abstract class GameSpawner extends GameAudio {
         spawnPauseTimer = 0f;
         lastBossMinute = 0;
         cleanBossState();
+        encounter.reset();
         toastTimer = 0f;
         toastText = "";
         resumeTimer = 0f;
@@ -801,6 +808,7 @@ abstract class GameSpawner extends GameAudio {
         spawnPauseTimer = 0f;
         lastBossMinute = 0;
         cleanBossState();
+        encounter.reset();
         runEventKind = RE_NONE;
         runEventLeft = 0f;
         runEventTimer = 0f;
@@ -961,6 +969,13 @@ abstract class GameSpawner extends GameAudio {
                     tfBlack, Paint.Align.CENTER);
         }
     }
+    /** Clear the live damage and its warning together; next attack uses its normal warning. */
+    void cancelTitanAttack(Obs boss) {
+        if (bossDashTimer > 0f) boss.y = bossDashStartY;
+        bossLaserAimTimer = bossLaserFireTimer = 0f;
+        bossDashWarnTimer = bossDashTimer = 0f;
+    }
+
     void resolveBomb(float bx, float by) {
         int cleared = 0;
         for (int i = obstacles.size() - 1; i >= 0; i--) {
@@ -969,6 +984,7 @@ abstract class GameSpawner extends GameAudio {
                 // Бомба оглушает босса и сбивает его выстрелы, но не уничтожает босса мгновенно
                 o.bounceFlash = 1f;
                 bossStunTimer = Math.max(bossStunTimer, 1.3f);
+                cancelTitanAttack(o);
                 o.bossShotTimer = Math.max(o.bossShotTimer, 2.0f);
                 continue;
             }
@@ -983,7 +999,7 @@ abstract class GameSpawner extends GameAudio {
         explode(bx, by, 40, C_ORANGE);
         for (int k = 0; k < 12; k++) {
             float ang = k * 30f;
-            float spd = 260f + gameRnd.nextFloat() * 320f;
+            float spd = 260f + rnd.nextFloat() * 320f;
             addParticle(bx, by, (float) Math.cos(Math.toRadians(ang)) * spd,
                     (float) Math.sin(Math.toRadians(ang)) * spd, 0.50f, 9f, C_ORANGE, 0f, 2);
         }

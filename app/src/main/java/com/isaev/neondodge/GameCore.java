@@ -208,7 +208,7 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     int bossKind;
     int bossHp = 3;
     int bossMaxHp = 3;
-    float bossEntranceTimer;
+    final TitanEncounter encounter = new TitanEncounter();
     float bossStunTimer;
     float bossWobble;
 

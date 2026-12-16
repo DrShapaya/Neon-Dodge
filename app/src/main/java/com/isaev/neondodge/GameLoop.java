@@ -315,12 +315,9 @@ abstract class GameLoop extends GameSpawner {
 
         updateLateEvent(dt);
 
-        // Mini-bosses arrive every two minutes. The stage keeps increasing, so
-        // long record runs continue to get a readable tempo spike.
-        int minute = (int) (elapsed / 60f);
-        if (minute >= 2 && (minute & 1) == 0 && minute > lastBossMinute) {
-            lastBossMinute = minute;
-            spawnBoss(minute);
+        int nextTitan = encounter.dueMinute(elapsed, dt, lastBossMinute, bossActive || bossDeathPhase != 0);
+        if (nextTitan != 0) {
+            spawnBoss(nextTitan);
             announceTimer = 2.4f;
         }
 
@@ -802,8 +799,7 @@ abstract class GameLoop extends GameSpawner {
             return;
         }
 
-        float stopY = bossStopY();
-        if (boss.y < stopY) {
+        if (titanPhase(boss) == TitanEncounter.Phase.INCOMING) {
             return;
         }
 
@@ -851,6 +847,7 @@ abstract class GameLoop extends GameSpawner {
             flash = 0.45f;
             bossHp--;
             bossStunTimer = 1.15f + progress.conduitStunBonus();
+            cancelTitanAttack(boss);
             explode(boss.x, boss.y, 50, boss.color);
             addScorePop(boss.x, boss.y + 40f, sBossConduitLinked, C_GOLD);
 
@@ -867,13 +864,20 @@ abstract class GameLoop extends GameSpawner {
             }
         }
 
-        // 3. Атаки босса (если не оглушен)
-        if (bossStunTimer <= 0f) {
+        // Восстановление и следующий цикл принадлежат существующим таймерам вида.
+        if (titanPhase(boss) != TitanEncounter.Phase.WEAKNESS) {
             updateBossAttacks(boss, dt);
         }
 
         // 4. Обновление снарядов босса
         updateBossProjectiles(boss, dt);
+    }
+
+    TitanEncounter.Phase titanPhase(Obs boss) {
+        return TitanEncounter.phase(boss != null && boss.y < bossStopY(), bossDeathPhase > 0,
+                bossStunTimer > 0f, bossLaserAimTimer > 0f || bossDashWarnTimer > 0f,
+                bossLaserFireTimer > 0f || bossDashTimer > 0f,
+                bossKind == BOSS_KIND_VORTEX ? bossSpiralTimer : boss == null ? 0f : boss.bossShotTimer);
     }
 
     void updateBossAttacks(Obs boss, float dt) {
@@ -1044,6 +1048,7 @@ abstract class GameLoop extends GameSpawner {
                 if (dist2(b.x, b.y, boss.x, boss.y) <= (boss.r + b.r) * (boss.r + b.r)) {
                     bossBullets.remove(i);
                     bossStunTimer = Math.max(bossStunTimer, 0.8f);
+                    cancelTitanAttack(boss);
                     explode(boss.x, boss.y, 28, C_MINT);
                     playSound(sndHit, 1.2f);
                     addScorePop(boss.x, boss.y + 45f, sBossReflect + " +500", C_MINT);
