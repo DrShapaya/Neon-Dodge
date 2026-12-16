@@ -105,8 +105,8 @@ abstract class GameSpawner extends GameAudio {
         }
 
         o.burstPhase = gameRnd.nextFloat() * 1.05f;
-        o.rot = gameRnd.nextFloat() * 360f;
-        o.vrot = (gameRnd.nextFloat() - 0.5f) * 190f;
+        o.rot = rnd.nextFloat() * 360f;
+        o.vrot = (rnd.nextFloat() - 0.5f) * 190f;
         obstacles.add(o);
     }
 
@@ -348,7 +348,7 @@ abstract class GameSpawner extends GameAudio {
         }
         p.x = p.r + 40f + pickupRnd.nextFloat() * (W - 2f * p.r - 80f);
         p.y = -p.r - 40f;
-        p.rot = pickupRnd.nextFloat() * 360f;
+        p.rot = rnd.nextFloat() * 360f;
         pickups.add(p);
     }
 
@@ -664,8 +664,7 @@ abstract class GameSpawner extends GameAudio {
         hardcoreMode = mode == Progress.MODE_HARDCORE;
         zenMode = mode == Progress.MODE_ZEN;
         maxLives = hardcoreMode ? 1 : MAX_LIVES;
-        gameRnd = new Random();
-        pickupRnd = new Random();
+        seedRunRandoms(new Random().nextLong());
 
         obstacles.clear();
         pickups.clear();
@@ -735,10 +734,9 @@ abstract class GameSpawner extends GameAudio {
         coinTimer = 2.0f;
         heartTimer = 18f;
         trailTimer = 0f;
-        specialTimer = 12f + gameRnd.nextFloat() * 6f;
+        specialTimer = 12f + pickupRnd.nextFloat() * 6f;
         runEventKind = RE_NONE;
-        runEventLeft = 0f;
-        runEventTimer = 0f;
+        lateWave.reset();
         checkTimer = 0f;
         saveTimer = 5f;
 
@@ -802,8 +800,7 @@ abstract class GameSpawner extends GameAudio {
         lastBossMinute = 0;
         cleanBossState();
         runEventKind = RE_NONE;
-        runEventLeft = 0f;
-        runEventTimer = 0f;
+        lateWave.reset();
         toastTimer = 0f;
         px = W / 2f;
         targetX = px;

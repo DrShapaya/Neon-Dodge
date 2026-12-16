@@ -189,6 +189,15 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     boolean hintComboShown;
     Random gameRnd = new Random();
     Random pickupRnd = new Random();
+    Random bossEssenceRnd = new Random();
+    final LateWave lateWave = new LateWave();
+
+    void seedRunRandoms(long seed) {
+        Random streams = new Random(seed);
+        gameRnd.setSeed(streams.nextLong());
+        pickupRnd.setSeed(streams.nextLong());
+        bossEssenceRnd.setSeed(streams.nextLong());
+    }
     int runStars;
     static final int BOSS_KIND_PRISM = 0;
     static final int BOSS_KIND_VORTEX = 1;
@@ -309,8 +318,6 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     float saveTimer;
     // Поздние события: kind активного события, left — остаток, timer — до следующего.
     int runEventKind;
-    float runEventLeft;
-    float runEventTimer;
     String toastText = "";
     float toastTimer;
     float px = W / 2f;

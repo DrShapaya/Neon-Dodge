@@ -313,8 +313,6 @@ abstract class GameLoop extends GameSpawner {
             bombWaveTimer -= dt;
         }
 
-        updateLateEvent(dt);
-
         // Mini-bosses arrive every two minutes. The stage keeps increasing, so
         // long record runs continue to get a readable tempo spike.
         int minute = (int) (elapsed / 60f);
@@ -323,6 +321,7 @@ abstract class GameLoop extends GameSpawner {
             spawnBoss(minute);
             announceTimer = 2.4f;
         }
+        updateLateEvent(dt);
 
         targetX = clamp(targetX, PLAYER_R + 6f, W - PLAYER_R - 6f);
         targetY = clamp(targetY, playerMinY(), playerMaxY());
@@ -395,7 +394,10 @@ abstract class GameLoop extends GameSpawner {
 
         spawnTimer -= sdt;
         if (!bossActive && spawnTimer <= 0f && spawnPauseTimer <= 0f && elapsed > 0.7f) {
-            spawnObstacle();
+            int forced = lateWave.introCandidate();
+            spawnObstacle(forced == LateWave.MINES ? T_MINE
+                    : forced == LateWave.SPLIT ? T_SPLIT : -1);
+            if (forced != LateWave.NONE) lateWave.consumeIntro();
             float base;
             if (zenMode) {
                 base = 1.05f - 0.30f * difficulty;
@@ -457,42 +459,16 @@ abstract class GameLoop extends GameSpawner {
         }
     }
 
-    /** Runs a short late-game pattern every 45 seconds after the pressure ramp. */
     void updateLateEvent(float dt) {
-        if (bossActive) {
+        if (bossActive || bossDeathPhase != 0 || elapsed < LATE_EVENT_START) {
             return;
         }
-        if (runEventKind != RE_NONE) {
-            runEventLeft -= dt;
-            if (runEventLeft <= 0f) {
-                runEventKind = RE_NONE;
-                runEventLeft = 0f;
-                runEventTimer = 45f;
-            }
-            return;
-        }
-        if (elapsed < LATE_EVENT_START) {
-            return;
-        }
-        runEventTimer -= dt;
-        if (runEventTimer <= 0f) {
-            int cycle = Math.max(0, (int) ((elapsed - LATE_EVENT_START) / 45f));
-            runEventKind = (cycle & 1) == 0 ? RE_MINE_STORM : RE_SPLIT_FIELD;
-            runEventLeft = 15f;
-            runEventTimer = 45f;
-            if (runEventKind == RE_MINE_STORM) {
-                toast(sLateMineStorm);
-                spawnLateEventPattern(T_MINE, 4);
-            } else {
-                toast(sLateSplitField);
-                spawnLateEventPattern(T_SPLIT, 4);
-            }
-        }
-    }
-
-    void spawnLateEventPattern(int type, int count) {
-        for (int i = 0; i < count; i++) {
-            spawnObstacle(type);
+        int before = runEventKind;
+        lateWave.advance(dt);
+        runEventKind = lateWave.kind() == LateWave.MINES ? RE_MINE_STORM
+                : lateWave.kind() == LateWave.SPLIT ? RE_SPLIT_FIELD : RE_NONE;
+        if (runEventKind != before && runEventKind != RE_NONE) {
+            toast(runEventKind == RE_MINE_STORM ? sLateMineStorm : sLateSplitField);
         }
     }
 
@@ -1114,11 +1090,11 @@ abstract class GameLoop extends GameSpawner {
                     EssenceOrb orb = new EssenceOrb();
                     orb.x = bossEssenceX;
                     orb.y = bossEssenceY;
-                    float ang = rnd.nextFloat() * 6.28f;
-                    float spd = 200f + rnd.nextFloat() * 280f;
+                    float ang = bossEssenceRnd.nextFloat() * 6.28f;
+                    float spd = 200f + bossEssenceRnd.nextFloat() * 280f;
                     orb.vx = (float) Math.cos(ang) * spd;
                     orb.vy = (float) Math.sin(ang) * spd;
-                    orb.r = 12f + rnd.nextFloat() * 8f;
+                    orb.r = 12f + bossEssenceRnd.nextFloat() * 8f;
                     orb.color = (e % 2 == 0) ? C_CYAN : C_GOLD;
                     orb.life = 0f;
                     orb.maxLife = 2.4f;
