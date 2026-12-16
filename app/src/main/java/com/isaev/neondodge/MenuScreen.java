@@ -442,8 +442,27 @@ abstract class MenuScreen extends HudLayer {
         }
 
         float y = beginScroll(c, sy + segH / 2f + 8f);
+        if (workshopTab < 2) {
+            String path = getContext().getString(workshopTab == 0 ? R.string.workshop_path_risk
+                    : R.string.workshop_path_defense);
+            int lines = countWrapped(path, 25f, r - l - 54f, tfMed);
+            float height = 36f + lines * 34f;
+            box(c, l, y, r, y + height, 22f, UI_SURFACE, UI_LINE);
+            drawWrapped(c, path, l + 27f, y + 26f, 25f, r - l - 54f, UI_INK,
+                    tfMed, Paint.Align.LEFT, 34f);
+            y += height + 20f;
+        }
         if (workshopTab == 0) {
             // Вкладка 0: Множители
+            // Первый вариант для игры на близких пролётах
+            y = drawWorkshopCard(c, y, sWorkshopClose, progress.closeMultiplierUpgradeLevel,
+                    Progress.WORKSHOP_MAX_10,
+                    String.format(sWorkshopCloseStep, fmtMult(progress.closeMultiplierStep())),
+                    "+" + fmtMult(progress.closeMultiplierStep() + 0.02f),
+                    true, progress.closeMultiplierUpgradeCost(),
+                    progress.canUpgradeCloseMultiplier(),
+                    B_WORKSHOP_UPGRADE_CLOSE, C_MAGENTA);
+
             // 1) Неоновый старт
             y = drawWorkshopCard(c, y, sWorkshopStartMult, progress.levelMultiplierUpgradeLevel,
                     Progress.WORKSHOP_MAX_5,
@@ -462,15 +481,6 @@ abstract class MenuScreen extends HudLayer {
                     progress.canUpgradeMultiplier(),
                     B_WORKSHOP_UPGRADE, C_GOLD);
 
-            // 3) Неоновый манёвр
-            y = drawWorkshopCard(c, y, sWorkshopClose, progress.closeMultiplierUpgradeLevel,
-                    Progress.WORKSHOP_MAX_10,
-                    String.format(sWorkshopCloseStep, fmtMult(progress.closeMultiplierStep())),
-                    "+" + fmtMult(progress.closeMultiplierStep() + 0.02f),
-                    true, progress.closeMultiplierUpgradeCost(),
-                    progress.canUpgradeCloseMultiplier(),
-                    B_WORKSHOP_UPGRADE_CLOSE, C_MAGENTA);
-
             // 4) Резонанс комбо
             y = drawWorkshopCard(c, y, sWorkshopComboTime, progress.comboTimeUpgradeLevel,
                     Progress.WORKSHOP_MAX_5,
@@ -482,6 +492,15 @@ abstract class MenuScreen extends HudLayer {
         } else if (workshopTab == 1) {
             // Вкладка 1: Корабль и щит
             // 1) Нано-щит
+            boolean second = progress.maxShieldCharges() == 2;
+            String milestone = getContext().getString(second
+                    ? R.string.workshop_shield_second_unlocked : R.string.workshop_shield_second_milestone);
+            int lines = countWrapped(milestone, 25f, r - l - 54f, tfMed);
+            float height = 36f + lines * 34f;
+            box(c, l, y, r, y + height, 22f, UI_SURFACE, withAlpha(C_CYAN, 70));
+            drawWrapped(c, milestone, l + 27f, y + 26f, 25f, r - l - 54f, C_CYAN,
+                    tfMed, Paint.Align.LEFT, 34f);
+            y += height + 16f;
             y = drawWorkshopCard(c, y, sWorkshopShieldCap, progress.shieldCapUpgradeLevel,
                     Progress.WORKSHOP_MAX_5,
                     String.format(sWorkshopShieldCapStep, fmtMult(progress.shieldInvulnBonus())),

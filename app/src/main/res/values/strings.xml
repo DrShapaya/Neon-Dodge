@@ -175,7 +175,11 @@
     <string name="workshop_combo_time">Combo Resonance</string>
     <string name="workshop_combo_time_step">+%1$s s combo window</string>
     <string name="workshop_shield_cap">Nano Shield</string>
-    <string name="workshop_shield_cap_step">+%1$s s invuln · 2 charges at max</string>
+    <string name="workshop_path_risk">Score through risk: Neon manoeuvre rewards close fly-bys. Prefer protection? Open Vessel &amp; Shield.</string>
+    <string name="workshop_path_defense">Build for survival: Nano Shield extends protection after a block. It does not grant a shield at the start.</string>
+    <string name="workshop_shield_second_milestone">Shield capacity: 1. Level 5 unlocks the second charge.</string>
+    <string name="workshop_shield_second_unlocked">Shield capacity: 2. Second charge unlocked.</string>
+    <string name="workshop_shield_cap_step">+%1$s s after a block</string>
     <string name="workshop_magnet_radius">Magnetic Field</string>
     <string name="workshop_magnet_radius_step">+%1$d%% magnet reach</string>
     <string name="workshop_emergency_phase">Emergency Shift</string>

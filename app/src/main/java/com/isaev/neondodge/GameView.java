@@ -217,7 +217,10 @@ public class GameView extends OverlayScreens {
                 break;
             case B_WORKSHOP_UPGRADE_SHIELD:
                 if (progress.upgradeShieldCap()) {
-                    toast(sWorkshopShieldCap + " · " + String.format(sWorkshopShieldCapStep, fmtMult(progress.shieldInvulnBonus())));
+                    toast(progress.maxShieldCharges() == 2
+                            ? getContext().getString(R.string.workshop_shield_second_unlocked)
+                            : sWorkshopShieldCap + " · " + String.format(sWorkshopShieldCapStep,
+                                    fmtMult(progress.shieldInvulnBonus())));
                     buzz(18);
                 } else {
                     toast(sWorkshopNext + " · " + fmt(progress.shieldCapUpgradeCost()));
