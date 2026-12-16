@@ -372,6 +372,12 @@ public class GameView extends OverlayScreens {
                 toggleSound();
                 buzz(10);
                 break;
+            case B_REDUCED_FX:
+                followSystemFx = false;
+                reducedFx = !reducedFx;
+                prefs.edit().putBoolean(PREF_REDUCED_FX, reducedFx).apply();
+                buzz(10);
+                break;
             case B_VIBRATION:
                 toggleVibration();
                 break;

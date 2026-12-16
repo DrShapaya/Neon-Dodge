@@ -115,7 +115,7 @@ abstract class MenuScreen extends HudLayer {
      * логотип сразу горит ровно.
      */
     float logoPower(float delay) {
-        if (!ValueAnimator.areAnimatorsEnabled()) {
+        if (reducedFx || !ValueAnimator.areAnimatorsEnabled()) {
             return 1f;
         }
         float t = time - delay;

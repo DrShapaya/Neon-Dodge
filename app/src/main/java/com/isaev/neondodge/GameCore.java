@@ -1,5 +1,6 @@
 package com.isaev.neondodge;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.content.SharedPreferences;
 import android.graphics.Bitmap;
@@ -268,6 +269,10 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     float bossMult = 1f;
     float levelMult = 1f;
 
+    static final String PREF_REDUCED_FX = "reduced_fx";
+    // До первого ручного переключения следуем за системной настройкой.
+    boolean followSystemFx;
+    boolean reducedFx;
     boolean soundOn = true;
     boolean vibOn = true;
     boolean musicOn = true;
@@ -429,6 +434,7 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     String sCombo;
     String sSound;
     String sVibration;
+    String sReducedFx;
     String sMusic;
     String sLanguage;
     String sRussian;
@@ -633,6 +639,8 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
         prefs = context.getSharedPreferences("neon_dodge", Context.MODE_PRIVATE);
         progress = new Progress(context);
         mode = progress.mode;
+        followSystemFx = !prefs.contains(PREF_REDUCED_FX);
+        reducedFx = prefs.getBoolean(PREF_REDUCED_FX, !ValueAnimator.areAnimatorsEnabled());
         soundOn = prefs.getBoolean("sound", true);
         vibOn = prefs.getBoolean("vibrate", true);
         musicOn = prefs.getBoolean("music", true);
@@ -734,6 +742,7 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     static final int B_HZ_120 = 73;
     static final int B_MUSIC_VOLUME = 74;
     static final int B_SOUND_VOLUME = 75;
+    static final int B_REDUCED_FX = 76;
     static final int B_MODE = 30;     // + индекс режима
     static final int B_CONTROL = 40;  // + тип управления
     static final int B_TAB = 50;      // + вкладка скинов

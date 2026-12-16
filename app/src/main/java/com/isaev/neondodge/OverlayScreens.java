@@ -194,6 +194,15 @@ abstract class OverlayScreens extends InfoScreens {
         drawSettingsChoice(c, y, B_HZ_60, B_HZ_120, sHz60, sHz120, targetHz == 60);
         y += optionH + 32f;
 
+        card(c, l, y, r, y + optionH, 0, false);
+        if (pressed(B_REDUCED_FX)) {
+            box(c, l + 4f, y + 4f, r - 4f, y + optionH - 4f, 24f, 0x12FFFFFF, 0);
+        }
+        textC(c, sReducedFx, l + 36f, y + optionH / 2f, 29f, UI_INK, tfMed, Paint.Align.LEFT);
+        switchToggle(c, r - 84f, y + optionH / 2f, reducedFx);
+        addHit(B_REDUCED_FX, l, y, r, y + optionH);
+        y += optionH + 32f;
+
         y = sectionLabel(c, sSoundSection, y);
         float rowH = 104f;
         card(c, l, y, r, y + rowH * 5f, 0, false);
@@ -306,7 +315,7 @@ abstract class OverlayScreens extends InfoScreens {
 
         // Фон за счётом: золотые лучи при рекорде, мягкое свечение режима иначе.
         float rcy = top + 330f;
-        if (newRecord) {
+        if (newRecord && !reducedFx) {
             float rot = ValueAnimator.areAnimatorsEnabled() ? time * 9f : 0f;
             pShade.setShader(new RadialGradient(cx, rcy, 440f,
                     new int[]{0x38FFD75E, 0x00FFD75E}, null, Shader.TileMode.CLAMP));

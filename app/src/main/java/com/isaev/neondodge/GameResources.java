@@ -31,6 +31,7 @@ abstract class GameResources extends GameCore {
         sCombo = context.getString(R.string.combo);
         sSound = context.getString(R.string.sound);
         sVibration = context.getString(R.string.vibration);
+        sReducedFx = context.getString(R.string.reduced_fx);
         sMusic = context.getString(R.string.music);
         sLanguage = context.getString(R.string.language);
         sRussian = context.getString(R.string.russian);

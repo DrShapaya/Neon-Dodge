@@ -221,7 +221,7 @@ abstract class UiKit extends GameRenderer {
             pFill.setColor(0x33000000);
             c.drawRoundRect(tmpRect, rad, rad, pFill);
         }
-        boolean sweep = (id == B_PLAY || id == B_AGAIN) && ValueAnimator.areAnimatorsEnabled();
+        boolean sweep = !reducedFx && (id == B_PLAY || id == B_AGAIN) && ValueAnimator.areAnimatorsEnabled();
         if (sweep) {
             float phase = (time % 3.4f) / 3.4f;
             if (phase < 0.6f) {

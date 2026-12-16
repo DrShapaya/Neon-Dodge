@@ -1,5 +1,6 @@
 package com.isaev.neondodge;
 
+import android.animation.ValueAnimator;
 import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.Color;
@@ -20,6 +21,9 @@ abstract class GameRenderer extends GameLoop {
         if (scale <= 0f || worldH <= 0f) {
             return;
         }
+        if (followSystemFx) {
+            reducedFx = !ValueAnimator.areAnimatorsEnabled();
+        }
         c.save();
         c.translate(viewOffsetX, 0f);
         c.scale(scale, scale);
@@ -38,8 +42,12 @@ abstract class GameRenderer extends GameLoop {
 
         c.save();
         if (shake > 0.5f) {
-            c.translate((rnd.nextFloat() - 0.5f) * shake,
-                    (rnd.nextFloat() - 0.5f) * shake);
+            // Сохраняем ту же последовательность случайных чисел для звука и эффектов.
+            float dx = (rnd.nextFloat() - 0.5f) * shake;
+            float dy = (rnd.nextFloat() - 0.5f) * shake;
+            if (!reducedFx) {
+                c.translate(dx, dy);
+            }
         }
         boolean menuSurface = state == ST_MENU || state == ST_SETTINGS
                 || state == ST_STATS || state == ST_SKINS
@@ -58,7 +66,7 @@ abstract class GameRenderer extends GameLoop {
             c.drawRect(0f, 0f, W, worldH, pFill);
         }
 
-        if (flash > 0f) {
+        if (!reducedFx && flash > 0f) {
             pFlash.setColor(C_RED);
             pFlash.setAlpha((int) (120f * clamp(flash, 0f, 1f)));
             c.drawRect(-100f, -100f, W + 100f, worldH + 100f, pFlash);
@@ -125,7 +133,9 @@ abstract class GameRenderer extends GameLoop {
             drawObs(c, obstacles.get(i));
         }
         drawParticles(c);
-        drawBombWave(c);
+        if (!reducedFx) {
+            drawBombWave(c);
+        }
         drawEssenceHarvest(c);
         drawScorePops(c);
         if (state != ST_OVER) {
@@ -194,12 +204,16 @@ abstract class GameRenderer extends GameLoop {
     void drawBossTelegraphs(Canvas c) {
         // 1. Прицельная линия лазера (Prism)
         if (bossLaserAimTimer > 0f) {
-            float a = 0.5f + 0.5f * (float) Math.sin(time * 20f);
+            float a = reducedFx ? 1f : 0.5f + 0.5f * (float) Math.sin(time * 20f);
             pStroke.setStyle(Paint.Style.STROKE);
             pStroke.setStrokeWidth(4f);
             pStroke.setColor(C_CYAN);
             pStroke.setAlpha((int) (190f * a));
-            c.drawLine(bossLaserX, bossLaserY, bossLaserX, worldH, pStroke);
+            if (reducedFx) {
+                drawLaserEdges(c);
+            } else {
+                c.drawLine(bossLaserX, bossLaserY, bossLaserX, worldH, pStroke);
+            }
 
             pFill.setColor(0x155FF3FF);
             c.drawRect(bossLaserX - bossLaserWidth, bossLaserY,
@@ -209,7 +223,7 @@ abstract class GameRenderer extends GameLoop {
 
         // 2. Предупреждающая полоса тарана (Striker)
         if (bossDashWarnTimer > 0f) {
-            float a = 0.5f + 0.5f * (float) Math.sin(time * 24f);
+            float a = reducedFx ? 1f : 0.5f + 0.5f * (float) Math.sin(time * 24f);
             float laneW = 140f;
             float topY = bossStopY();
             pFill.setColor(withAlpha(C_ORANGE, (int) (40f * a)));
@@ -221,25 +235,45 @@ abstract class GameRenderer extends GameLoop {
             c.drawLine(bossDashX + laneW / 2f, topY, bossDashX + laneW / 2f, worldH, pStroke);
             strokeReset();
 
-            float arrowY = ((time * 600f) % (worldH - topY - 100f)) + topY + 40f;
+            float arrowY = reducedFx ? topY + 70f
+                    : ((time * 600f) % (worldH - topY - 100f)) + topY + 40f;
             textC(c, "▼ ▼ ▼", bossDashX, arrowY, 28f, C_ORANGE, tfBlack, Paint.Align.CENTER);
         }
     }
 
+    private void drawLaserEdges(Canvas c) {
+        // Как в проверке контакта с лучом: край для центра сферы, не ширина свечения.
+        float edge = bossLaserWidth + PLAYER_R * 0.72f;
+        float left = bossLaserX - edge;
+        float right = bossLaserX + edge;
+        c.drawLine(left, bossLaserY, left, worldH, pStroke);
+        c.drawLine(right, bossLaserY, right, worldH, pStroke);
+    }
+
     void drawBossLaser(Canvas c) {
         if (bossLaserFireTimer > 0f) {
+            if (reducedFx) {
+                pFill.setColor(0x705FF3FF);
+                c.drawRect(bossLaserX - bossLaserWidth, bossLaserY,
+                        bossLaserX + bossLaserWidth, worldH, pFill);
+                strokeStyle(C_CYAN, 5f);
+                drawLaserEdges(c);
+                c.drawLine(bossLaserX, bossLaserY, bossLaserX, worldH, pStroke);
+                strokeReset();
+                return;
+            }
             float laserW = bossLaserWidth * 2f;
-            pFill.setColor(0x445FF3FF);
+            pFill.setColor(0x205FF3FF);
             c.drawRect(bossLaserX - laserW * 1.5f, bossLaserY,
                     bossLaserX + laserW * 1.5f, worldH, pFill);
 
-            pFill.setColor(C_CYAN);
+            pFill.setColor(0x885FF3FF);
             c.drawRect(bossLaserX - laserW, bossLaserY,
                     bossLaserX + laserW, worldH, pFill);
 
-            pFill.setColor(0xFFFFFFFF);
-            c.drawRect(bossLaserX - laserW * 0.4f, bossLaserY,
-                    bossLaserX + laserW * 0.4f, worldH, pFill);
+            pFill.setColor(0xFFE1F6FF);
+            c.drawRect(bossLaserX - laserW * 0.25f, bossLaserY,
+                    bossLaserX + laserW * 0.25f, worldH, pFill);
         }
     }
 
@@ -353,6 +387,12 @@ abstract class GameRenderer extends GameLoop {
         for (int i = 0; i < essenceOrbs.size(); i++) {
             EssenceOrb orb = essenceOrbs.get(i);
             if (orb.absorbed) continue;
+            if (reducedFx) {
+                // Видно, что награда собирается, но нет белых ядер и всплеска у игрока.
+                pFill.setColor(withAlpha(orb.color, 105));
+                c.drawCircle(orb.x, orb.y, orb.r, pFill);
+                continue;
+            }
             drawGlow(c, orb.x, orb.y, orb.r * 4.0f, orb.color, 190);
             pFill.setColor(orb.color);
             c.drawCircle(orb.x, orb.y, orb.r, pFill);
@@ -360,7 +400,7 @@ abstract class GameRenderer extends GameLoop {
             c.drawCircle(orb.x, orb.y, orb.r * 0.45f, pFill);
         }
 
-        if (playerAbsorptionPulse > 0.01f) {
+        if (!reducedFx && playerAbsorptionPulse > 0.01f) {
             float waveR = PLAYER_R + (1f - playerAbsorptionPulse) * 140f;
             strokeStyle(C_GOLD, 6f * playerAbsorptionPulse);
             pStroke.setAlpha((int) (220f * playerAbsorptionPulse));
@@ -384,6 +424,9 @@ abstract class GameRenderer extends GameLoop {
     }
 
     void drawParticles(Canvas c) {
+        if (reducedFx) {
+            return;
+        }
         for (int i = 0; i < particles.size(); i++) {
             Particle p = particles.get(i);
             float lr = clamp(p.life / p.maxLife, 0f, 1f);
@@ -422,7 +465,14 @@ abstract class GameRenderer extends GameLoop {
     void drawPlayer(Canvas c, float x, float y) {
         float a = 1f;
         if (invuln > 0f && state == ST_PLAY) {
-            a = ((int) (invuln * 14f) % 2 == 0) ? 0.3f : 1f;
+            if (reducedFx) {
+                // Непрерывный светлый ободок вместо мигания после попадания.
+                strokeStyle(0xFFE1F6FF, 4f);
+                c.drawCircle(x, y, PLAYER_R + 4f, pStroke);
+                strokeReset();
+            } else {
+                a = ((int) (invuln * 14f) % 2 == 0) ? 0.3f : 1f;
+            }
         }
 
         int si = clamp(progress.sphereSkin, 0, Progress.SPHERE_COUNT - 1);
@@ -569,7 +619,7 @@ abstract class GameRenderer extends GameLoop {
         pStroke.setStyle(Paint.Style.FILL);
 
         if (shieldCharges > 0) {
-            float pulse = 0.65f + 0.35f * (float) Math.sin(time * 5.5f);
+            float pulse = reducedFx ? 1f : 0.65f + 0.35f * (float) Math.sin(time * 5.5f);
             pStroke.setStyle(Paint.Style.STROKE);
             pStroke.setColor(C_MINT);
             pStroke.setAlpha((int) (185f * pulse));
@@ -586,7 +636,7 @@ abstract class GameRenderer extends GameLoop {
                 c.drawCircle(x, y, PLAYER_R + 39f, pStroke);
             }
             pStroke.setStyle(Paint.Style.FILL);
-            int motes = shieldCharges > 1 ? 8 : 4;
+            int motes = reducedFx ? 0 : (shieldCharges > 1 ? 8 : 4);
             for (int i = 0; i < motes; i++) {
                 double ang = Math.toRadians(time * (shieldCharges > 1 ? -120f : 90f) + i * (360f / motes));
                 pFill.setColor(i % 2 == 0 ? C_MINT : C_CYAN);
@@ -612,7 +662,7 @@ abstract class GameRenderer extends GameLoop {
             pStroke.setStyle(Paint.Style.FILL);
         }
         if (o.boss) {
-            float bx = o.x + bossWobble;
+            float bx = reducedFx ? o.x : o.x + bossWobble;
             float by = o.y;
             float pulse = 0.88f + 0.12f * (float) Math.sin(time * 5f);
             int bossCol = (bossStunTimer > 0f) ? 0xFFFFFFFF : o.color;
@@ -733,7 +783,7 @@ abstract class GameRenderer extends GameLoop {
 
     /** 1. T_GREEN: Рикошет — Вращающийся 4-лопастной бритвенный сюрикен */
     void drawObsGreen(Canvas c, Obs o) {
-        float bf = o.bounceFlash;
+        float bf = reducedFx ? 0f : o.bounceFlash;
         drawGlow(c, o.x, o.y, o.r * 2.9f, o.color, 110 + (int) (130f * bf));
 
         c.save();
@@ -822,8 +872,8 @@ abstract class GameRenderer extends GameLoop {
         c.drawArc(tmpRect, 30f, 120f, false, pStroke);
 
         // 2. Двойные плазменные струи двигателей
-        float fl1 = o.r * 0.65f + (float) Math.sin(time * 40f) * 7f;
-        float fl2 = o.r * 0.65f + (float) Math.cos(time * 35f) * 7f;
+        float fl1 = o.r * 0.65f + (reducedFx ? 0f : (float) Math.sin(time * 40f) * 7f);
+        float fl2 = o.r * 0.65f + (reducedFx ? 0f : (float) Math.cos(time * 35f) * 7f);
         float engX = o.r * 0.38f;
         float engY = -o.r * 0.50f;
 
@@ -971,9 +1021,10 @@ abstract class GameRenderer extends GameLoop {
         // 1. Форсажные факелы двух двигателей
         float engX = o.r * 0.44f;
         float engY = -o.r * 0.40f;
-        float flameLen = boosting
-                ? (o.r * 1.35f + (float) Math.sin(time * 50f) * 12f)
-                : (o.r * 0.35f + (float) Math.sin(time * 20f) * 4f);
+        float flameLen = o.r * (boosting ? 1.35f : 0.35f);
+        if (!reducedFx) {
+            flameLen += boosting ? (float) Math.sin(time * 50f) * 12f : (float) Math.sin(time * 20f) * 4f;
+        }
 
         pStroke.setStyle(Paint.Style.STROKE);
         pStroke.setColor(0xFFFF9500);
@@ -1118,7 +1169,7 @@ abstract class GameRenderer extends GameLoop {
             return;
         }
 
-        float jitter = (float) Math.sin(time * 35f) * 3.5f;
+        float jitter = reducedFx ? 0f : (float) Math.sin(time * 35f) * 3.5f;
 
         for (int side = -1; side <= 1; side += 2) {
             float ox = side * (o.r * 0.32f) + (side > 0 ? jitter : -jitter);
@@ -1147,7 +1198,7 @@ abstract class GameRenderer extends GameLoop {
         pStroke.setColor(0xFFFFFFFF);
         pStroke.setStrokeWidth(2.5f);
         pStroke.setAlpha(230);
-        float zapY1 = (float) Math.sin(time * 28f) * o.r * 0.4f;
+        float zapY1 = reducedFx ? 0f : (float) Math.sin(time * 28f) * o.r * 0.4f;
         float zapY2 = -zapY1 * 0.8f;
         c.drawLine(-o.r * 0.20f, zapY1 - 8f, 0f, zapY1 + 6f, pStroke);
         c.drawLine(0f, zapY1 + 6f, o.r * 0.20f, zapY1 - 5f, pStroke);
@@ -1163,29 +1214,34 @@ abstract class GameRenderer extends GameLoop {
         boolean armed = o.mineArmed;
         float fuseFrac = armed ? clamp(o.fuse / MINE_FUSE_TIME, 0f, 1f) : 0f;
         float blinkFreq = armed ? (16f + fuseFrac * 35f) : 8f;
-        float blink = 0.5f + 0.5f * (float) Math.sin(time * blinkFreq);
+        float blink = reducedFx ? 0f : 0.5f + 0.5f * (float) Math.sin(time * blinkFreq);
         int mineCol = armed ? mix(o.color, C_RED, fuseFrac) : o.color;
 
-        drawGlow(c, o.x, o.y, o.r * (armed ? 3.2f : 2.6f), mineCol, armed ? 180 : 100);
+        drawGlow(c, o.x, o.y, o.r * (armed ? 3.2f : 2.6f), mineCol, reducedFx ? 55 : 100);
 
         if (armed) {
-            float pulseRadar = (time * 2.5f) % 1f;
             pFill.setColor(withAlpha(C_RED, (int) (16f + 25f * blink * fuseFrac)));
             c.drawCircle(o.x, o.y, MINE_BLAST_R, pFill);
 
             pStroke.setStyle(Paint.Style.STROKE);
-            pStroke.setColor(withAlpha(C_RED, (int) (140f * (1f - pulseRadar))));
-            pStroke.setStrokeWidth(3f);
-            c.drawCircle(o.x, o.y, MINE_BLAST_R * pulseRadar, pStroke);
+            if (!reducedFx) {
+                float pulseRadar = (time * 2.5f) % 1f;
+                pStroke.setColor(withAlpha(C_RED, (int) (140f * (1f - pulseRadar))));
+                pStroke.setStrokeWidth(3f);
+                c.drawCircle(o.x, o.y, MINE_BLAST_R * pulseRadar, pStroke);
+            }
 
-            pStroke.setColor(withAlpha(C_RED, (int) (100f + 140f * blink)));
-            pStroke.setStrokeWidth(2.5f + 1.5f * blink);
-            c.drawCircle(o.x, o.y, MINE_BLAST_R, pStroke);
+            pStroke.setColor(withAlpha(C_RED, reducedFx ? 230 : (int) (100f + 140f * blink)));
+            pStroke.setStrokeWidth(reducedFx ? 4f : 2.5f + 1.5f * blink);
+            float edge = reducedFx ? MINE_BLAST_R + PLAYER_R : MINE_BLAST_R;
+            c.drawCircle(o.x, o.y, edge, pStroke);
         }
 
         c.save();
         c.translate(o.x, o.y);
-        c.rotate(o.rot);
+        if (!reducedFx) {
+            c.rotate(o.rot);
+        }
 
         // Выдвигающиеся сенсорные иглы-детонаторы
         float spikeReach = armed ? (1.10f + 0.15f * blink) : 0.95f;
@@ -1220,8 +1276,9 @@ abstract class GameRenderer extends GameLoop {
 
         if (armed) {
             pStroke.setColor(0xFFFFE875);
-            pStroke.setStrokeWidth(3.5f);
-            tmpRect.set(-o.r * 0.32f, -o.r * 0.32f, o.r * 0.32f, o.r * 0.32f);
+            pStroke.setStrokeWidth(reducedFx ? 5f : 3.5f);
+            float timerR = o.r * (reducedFx ? 0.73f : 0.32f);
+            tmpRect.set(-timerR, -timerR, timerR, timerR);
             c.drawArc(tmpRect, -90f, (1f - fuseFrac) * 360f, false, pStroke);
         }
 
