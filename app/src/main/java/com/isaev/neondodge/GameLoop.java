@@ -20,6 +20,23 @@ abstract class GameLoop extends GameSpawner {
         if (w <= 0 || h <= 0) {
             return;
         }
+        if (oldw > 0 && oldh > 0 && (w != oldw || h != oldh)) {
+            // Window/safe-area geometry changed, not just an ad callback.
+            // Never interpret the tail of a gesture against a new projection.
+            activePointerId = android.view.MotionEvent.INVALID_POINTER_ID;
+            pressedId = B_NONE;
+            gestureIgnored = true;
+            draggingOffset = false;
+            draggingAudioSlider = B_NONE;
+            scrollDragging = false;
+            scrollVel = 0f;
+            hitCount = 0;
+            if (state == ST_PLAY) {
+                targetX = px;
+                targetY = py;
+                pauseGame();
+            }
+        }
         // Keep the portrait game field readable on tablets and landscape
         // windows: letterbox the 1080xvariable-height world instead of
         // stretching the menu into a narrow strip.

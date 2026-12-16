@@ -17,6 +17,8 @@ import android.content.res.Configuration;
 import android.os.LocaleList;
 import android.graphics.Color;
 import android.widget.LinearLayout;
+import android.widget.FrameLayout;
+import android.view.Gravity;
 import com.yandex.mobile.ads.banner.BannerAdSize;
 import com.yandex.mobile.ads.banner.BannerAdView;
 import com.yandex.mobile.ads.common.AdRequest;
@@ -35,6 +37,12 @@ public class MainActivity extends Activity {
 
     private GameView game;
     private BannerAdView banner;
+    private FrameLayout bannerSlot;
+    private BannerAdSize bannerSize;
+    private int requestedWidthDp;
+    private boolean adsInitialized;
+    private boolean foreground;
+    private final Runnable syncBanner = this::syncBannerVisibility;
     private RewardedAdLoader rewardedLoader;
     private RewardedAd rewardedAd;
     private boolean rewardedShowing;
@@ -69,58 +77,101 @@ public class MainActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        game = new GameView(this);
+        game = new GameView(this) {
+            @Override
+            protected void onDraw(android.graphics.Canvas canvas) {
+                syncBannerVisibility();
+                super.onDraw(canvas);
+            }
+        };
 
-        // Sticky banner gets its own row, so it never covers the game controls.
-        // The game keeps all of its existing coordinate system in the remaining space.
-        LinearLayout root = new LinearLayout(this);
+        // The SDK's child may change size/visibility after an ad callback.
+        // Only the parent slot's measured height defines the game's viewport.
+        LinearLayout root = new LinearLayout(this) {
+            @Override
+            protected void onMeasure(int widthSpec, int heightSpec) {
+                int w = View.MeasureSpec.getSize(widthSpec) - getPaddingLeft() - getPaddingRight();
+                int h = View.MeasureSpec.getSize(heightSpec) - getPaddingTop() - getPaddingBottom();
+                float density = getResources().getDisplayMetrics().density;
+                int widthDp = Math.max(0, (int) (w / density));
+                int heightDp = Math.max(0, (int) (h / density));
+                BannerAdSize next = widthDp >= 240 && heightDp >= 320
+                        ? BannerAdSize.sticky(MainActivity.this, widthDp) : null;
+                if (next == null ? bannerSize != null : !next.equals(bannerSize)) {
+                    bannerSize = next;
+                    requestedWidthDp = 0;
+                    removeCallbacks(syncBanner);
+                    post(syncBanner);
+                }
+                bannerSlot.getLayoutParams().height = bannerSize == null ? 0
+                        : bannerSize.getHeightInPixels(MainActivity.this);
+                super.onMeasure(widthSpec, heightSpec);
+            }
+        };
         root.setOrientation(LinearLayout.VERTICAL);
         root.setBackgroundColor(Color.BLACK);
+        bannerSlot = new FrameLayout(this);
         banner = new BannerAdView(this);
-        root.addView(banner, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
+        banner.setVisibility(View.INVISIBLE);
+        bannerSlot.addView(banner, new FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, FrameLayout.LayoutParams.WRAP_CONTENT,
+                Gravity.TOP | Gravity.CENTER_HORIZONTAL));
+        root.addView(bannerSlot, new LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 0));
         root.addView(game, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+                // Reserve even hidden system bars: transient swipe overlays must not
+                // change the projection while a finger is moving.
+                Insets safe = insets.getInsetsIgnoringVisibility(
+                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                v.setPadding(safe.left, safe.top, safe.right, safe.bottom);
+            } else {
+                android.view.DisplayCutout cutout = Build.VERSION.SDK_INT >= Build.VERSION_CODES.P
+                        ? insets.getDisplayCutout() : null;
+                v.setPadding(Math.max(insets.getStableInsetLeft(), cutout == null ? 0 : cutout.getSafeInsetLeft()),
+                        Math.max(insets.getStableInsetTop(), cutout == null ? 0 : cutout.getSafeInsetTop()),
+                        Math.max(insets.getStableInsetRight(), cutout == null ? 0 : cutout.getSafeInsetRight()),
+                        Math.max(insets.getStableInsetBottom(), cutout == null ? 0 : cutout.getSafeInsetBottom()));
+            }
+            return insets;
+        });
         setContentView(root);
         applyImmersiveMode();
         registerBackHandler();
-
-        game.setOnApplyWindowInsetsListener((v, insets) -> {
-            int top;
-            int bottom;
-            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                Insets i = insets.getInsets(
-                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
-                top = i.top;
-                bottom = i.bottom;
-            } else {
-                top = insets.getSystemWindowInsetTop();
-                bottom = insets.getSystemWindowInsetBottom();
-            }
-            game.setSafeInsets(top, bottom);
-            return insets;
-        });
-        game.requestApplyInsets();
+        root.requestApplyInsets();
 
         YandexAds.initialize(this, () -> {
-            loadBanner();
+            if (isFinishing() || isDestroyed()) {
+                return;
+            }
+            adsInitialized = true;
+            syncBannerVisibility();
             loadRewarded();
         });
     }
 
-    private void loadBanner() {
-        if (banner == null || isFinishing()) {
+    private void syncBannerVisibility() {
+        if (banner == null) {
             return;
         }
-        int widthPx = banner.getWidth();
-        if (widthPx <= 0) {
-            widthPx = getResources().getDisplayMetrics().widthPixels;
+        int state = game.state;
+        // Keep the slot reserved through a run, but never display an ad in active
+        // play, in the countdown (also ST_PLAY), or over a paused live run.
+        boolean visible = foreground && bannerSize != null
+                && state != GameCore.ST_PLAY && state != GameCore.ST_PAUSE
+                && !(state == GameCore.ST_RULES && game.rulesReturn == GameCore.ST_PAUSE);
+        int visibility = visible ? View.VISIBLE : View.INVISIBLE;
+        if (banner.getVisibility() != visibility) {
+            banner.setVisibility(visibility);
         }
-        int widthDp = Math.max(1, Math.round(widthPx
-                / getResources().getDisplayMetrics().density));
-        banner.setAdSize(BannerAdSize.sticky(this, widthDp));
-        banner.loadAd(new AdRequest.Builder(BANNER_AD_UNIT_ID).build());
+        if (visible && adsInitialized && requestedWidthDp != bannerSize.getWidth()) {
+            requestedWidthDp = bannerSize.getWidth();
+            banner.setAdSize(bannerSize);
+            banner.loadAd(new AdRequest.Builder(BANNER_AD_UNIT_ID).build());
+        }
     }
 
     private void loadRewarded() {
@@ -221,6 +272,8 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        foreground = true;
+        syncBannerVisibility();
         if (game != null) {
             game.onHostResume();
         }
@@ -228,6 +281,8 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        foreground = false;
+        syncBannerVisibility();
         if (game != null) {
             game.onHostPause();
         }
@@ -236,6 +291,9 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onDestroy() {
+        if (bannerSlot != null && bannerSlot.getParent() instanceof View) {
+            ((View) bannerSlot.getParent()).removeCallbacks(syncBanner);
+        }
         if (banner != null) {
             banner.destroy();
             banner = null;
