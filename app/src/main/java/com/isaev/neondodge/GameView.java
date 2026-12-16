@@ -29,43 +29,7 @@ public class GameView extends OverlayScreens {
         int action = e.getActionMasked();
 
         if (state == ST_PLAY) {
-            if (inputLock > 0f) {
-                return true;
-            }
-            if (action == MotionEvent.ACTION_DOWN && hitAt(x, y) == B_PAUSE) {
-                pauseGame();
-                return true;
-            }
-            if (action == MotionEvent.ACTION_DOWN) {
-                activePointerId = e.getPointerId(0);
-            } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
-                return true;
-            } else if (action == MotionEvent.ACTION_POINTER_UP
-                    && e.getPointerId(e.getActionIndex()) == activePointerId) {
-                int next = e.getActionIndex() == 0 ? 1 : 0;
-                activePointerId = next < e.getPointerCount() ? e.getPointerId(next)
-                        : MotionEvent.INVALID_POINTER_ID;
-                return true;
-            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
-                activePointerId = MotionEvent.INVALID_POINTER_ID;
-                return true;
-            }
-            if (action == MotionEvent.ACTION_DOWN || action == MotionEvent.ACTION_MOVE) {
-                int pointerIndex = e.findPointerIndex(activePointerId);
-                if (pointerIndex < 0) {
-                    return true;
-                }
-                x = (e.getX(pointerIndex) - viewOffsetX) / scale;
-                y = e.getY(pointerIndex) / scale;
-                float ny = touchTargetY(y);
-                if (!tutorialDone
-                        && (Math.abs(x - targetX) > 25f || Math.abs(ny - targetY) > 25f)) {
-                    tutorialDone = true;
-                    prefs.edit().putBoolean("tutorial_done", true).apply();
-                }
-                targetX = clamp(x, 0f, W);
-                targetY = ny;
-            }
+            steer(e, action, x, y);
             return true;
         }
 
@@ -165,6 +129,75 @@ public class GameView extends OverlayScreens {
                 break;
         }
         return true;
+    }
+
+    private boolean handedOff;
+    private float anchorX, anchorY, handoffX, handoffY;
+
+    @Override
+    void cancelSteering() {
+        super.cancelSteering();
+        handedOff = false;
+    }
+
+    private void steer(MotionEvent e, int action, float x, float y) {
+        if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+            cancelSteering();
+            return;
+        }
+        if (action == MotionEvent.ACTION_DOWN) {
+            cancelSteering();
+            if (inputLock <= 0f && resumeTimer <= 0f && hitAt(x, y) == B_PAUSE) {
+                pauseGame();
+                return;
+            }
+            // Lock guards buttons, not steering. A finger put down during the
+            // countdown remains valid when the game starts moving again.
+            activePointerId = e.getPointerId(0);
+        } else if (action == MotionEvent.ACTION_POINTER_UP
+                && e.getPointerId(e.getActionIndex()) == activePointerId) {
+            int next = e.getActionIndex() == 0 ? 1 : 0;
+            if (next >= e.getPointerCount()) {
+                cancelSteering();
+                return;
+            }
+            activePointerId = e.getPointerId(next);
+            anchorX = (e.getX(next) - viewOffsetX) / scale;
+            anchorY = e.getY(next) / scale;
+            handoffX = targetX;
+            handoffY = targetY;
+            handedOff = true;
+            return;
+        } else if (action != MotionEvent.ACTION_MOVE) {
+            return;
+        }
+
+        int index = e.findPointerIndex(activePointerId);
+        if (index < 0) {
+            cancelSteering();
+            return;
+        }
+        x = (e.getX(index) - viewOffsetX) / scale;
+        y = e.getY(index) / scale;
+        float minX = PLAYER_R + 6f;
+        float maxX = W - minX;
+        float nextX = clamp(x, minX, maxX);
+        float nextY = touchTargetY(y);
+        if (handedOff) {
+            // Anchor in the raw finger domain; the old target can be anywhere
+            // even when the remaining finger lies in the offset's dead zone.
+            float safeBottom = worldH - insetBottom - 18f;
+            nextX = TouchControl.handoffTarget(x, anchorX, handoffX, 12f, W - 12f, minX, maxX);
+            // The Y input has a different range than sphere travel.
+            nextY = TouchControl.handoffTarget(y, anchorY, handoffY,
+                    insetTop + 18f, safeBottom, playerMinY(), playerMaxY());
+        }
+        if (!tutorialDone && (Math.abs(nextX - targetX) > 25f || Math.abs(nextY - targetY) > 25f)) {
+            tutorialDone = true;
+            prefs.edit().putBoolean("tutorial_done", true).apply();
+        }
+        targetX = nextX;
+        targetY = nextY;
     }
 
     void onButton(int id) {
@@ -469,6 +502,7 @@ public class GameView extends OverlayScreens {
     }
 
     void pauseGame() {
+        cancelSteering();
         state = ST_PAUSE;
         inputLock = 0.25f;
         exitArmed = 0f;
@@ -477,6 +511,7 @@ public class GameView extends OverlayScreens {
 
     /** Продолжение после паузы: короткий отсчёт, мир стоит, сферу можно двигать. */
     void resumePlay() {
+        cancelSteering();
         state = ST_PLAY;
         resumeTimer = RESUME_TIME;
         exitArmed = 0f;

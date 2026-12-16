@@ -318,6 +318,10 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     float targetX = px;
     float targetY = py;
     int activePointerId = MotionEvent.INVALID_POINTER_ID;
+
+    void cancelSteering() {
+        activePointerId = MotionEvent.INVALID_POINTER_ID;
+    }
     float invuln;
     float shake;
     float flash;

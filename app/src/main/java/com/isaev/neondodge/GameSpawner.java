@@ -585,6 +585,7 @@ abstract class GameSpawner extends GameAudio {
         if (!revivePending || reviveUsed) {
             return;
         }
+        cancelSteering();
         revivePending = false;
         reviveUsed = true;
         state = ST_PLAY;
@@ -653,6 +654,7 @@ abstract class GameSpawner extends GameAudio {
     }
 
     void startGame() {
+        cancelSteering();
         setKeepScreenOn(true);
         // Чередуем два лупа между забегами, чтобы длинная сессия не звучала одинаково.
         musicTrack = (musicTrack + 1) & 1;
@@ -751,6 +753,7 @@ abstract class GameSpawner extends GameAudio {
     }
 
     void resetMenu() {
+        cancelSteering();
         finishPendingRun();
         setKeepScreenOn(false);
         boolean finishedRun = !scoreBanked && score > 0f;

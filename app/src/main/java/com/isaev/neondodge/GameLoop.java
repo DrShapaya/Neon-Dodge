@@ -20,6 +20,9 @@ abstract class GameLoop extends GameSpawner {
         if (w <= 0 || h <= 0) {
             return;
         }
+        if (oldw > 0 && oldh > 0 && (w != oldw || h != oldh)) {
+            cancelSteeringForProjectionChange();
+        }
         // Keep the portrait game field readable on tablets and landscape
         // windows: letterbox the 1080xvariable-height world instead of
         // stretching the menu into a narrow strip.
@@ -48,7 +51,8 @@ abstract class GameLoop extends GameSpawner {
     }
 
     float touchTargetY(float touchY) {
-        return clamp(touchY - effectiveFingerOffset(), playerMinY(), playerMaxY());
+        return TouchControl.y(touchY, effectiveFingerOffset(), playerMinY(), playerMaxY(),
+                worldH - insetBottom);
     }
 
     float effectiveFingerOffset() {
@@ -64,6 +68,9 @@ abstract class GameLoop extends GameSpawner {
     }
 
     public void setSafeInsets(int topPx, int bottomPx) {
+        if (topPx != insetTopPx || bottomPx != insetBottomPx) {
+            cancelSteeringForProjectionChange();
+        }
         insetTopPx = topPx;
         insetBottomPx = bottomPx;
         recalcInsets();
@@ -74,6 +81,18 @@ abstract class GameLoop extends GameSpawner {
             py = groundY();
             targetY = py;
         }
+    }
+
+    private void cancelSteeringForProjectionChange() {
+        cancelSteering();
+        targetX = px;
+        targetY = py;
+        pressedId = B_NONE;
+        gestureIgnored = true;
+        draggingOffset = false;
+        draggingAudioSlider = B_NONE;
+        scrollDragging = false;
+        hitCount = 0;
     }
 
     void rebuildScrim() {
