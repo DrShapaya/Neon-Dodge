@@ -5,10 +5,8 @@ import android.content.Context;
 import android.graphics.Canvas;
 import android.graphics.LinearGradient;
 import android.graphics.Paint;
-import android.graphics.Path;
 import android.graphics.RadialGradient;
 import android.graphics.Shader;
-import android.graphics.SweepGradient;
 
 /** Главное меню и общий каркас вложенных экранов. */
 abstract class MenuScreen extends HudLayer {
@@ -17,53 +15,45 @@ abstract class MenuScreen extends HudLayer {
         super(context);
     }
 
-    /**
-     * Меню раскладывается снизу вверх: у большого пальца — «Играть»
-     * и порталы режимов; выше — сцена с планетой, где разделы
-     * висят на орбите вокруг сферы; наверху — ранг, неон и вывеска.
-     */
+    private final MenuLayout menu = new MenuLayout();
+    private int playMode = -1;
+    private int playBest = -1;
+    private String playSubtitle;
+
     void layoutMenu() {
-        mFootY = worldH - insetBottom - 30f;
-        mSegCy = mFootY - 44f - 144f;
-        float segTop = mSegCy - 144f;
-        mTopBarY = insetTop + 80f;
-        float room = segTop - (mTopBarY + 60f);
-        mLogoSize = room > 1250f ? 138f : (room > 1050f ? 118f : 96f);
-        mLogoY = mTopBarY + 60f + 44f + mLogoSize * 0.80f;
-        float logoBottom = mLogoY + mLogoSize * 0.98f + 64f;
-        float hero = Math.max(0f, segTop - logoBottom - 160f);
-        mPodScale = clamp(hero / 560f, 0.75f, 1f);
-        mOrbitRy = 150f * mPodScale;
-        mOrbitRx = 400f;
-        mHeroY = logoBottom + (hero - 560f * mPodScale) / 2f + 230f * mPodScale;
-        mPlanetTop = Math.min(segTop - 120f, mHeroY + 210f * mPodScale);
+        menu.update(insetTop, worldH - insetBottom);
     }
 
     /** Орбита наклонена на ORBIT_TILT; deg — угол на эллипсе (0° справа, 90° снизу). */
     float orbitX(float deg) {
         double a = Math.toRadians(deg);
         double t = Math.toRadians(ORBIT_TILT);
-        double ex = mOrbitRx * Math.cos(a);
-        double ey = mOrbitRy * Math.sin(a);
+        double ex = menu.orbitRx * Math.cos(a);
+        double ey = menu.orbitRy * Math.sin(a);
         return W / 2f + (float) (ex * Math.cos(t) - ey * Math.sin(t));
     }
 
     float orbitY(float deg) {
         double a = Math.toRadians(deg);
         double t = Math.toRadians(ORBIT_TILT);
-        double ex = mOrbitRx * Math.cos(a);
-        double ey = mOrbitRy * Math.sin(a);
-        return mHeroY + (float) (ex * Math.sin(t) + ey * Math.cos(t));
+        double ex = menu.orbitRx * Math.cos(a);
+        double ey = menu.orbitRy * Math.sin(a);
+        return menu.heroY + (float) (ex * Math.sin(t) + ey * Math.cos(t));
     }
 
     void drawMenuDecor(Canvas c) {
         drawPlanet(c);
 
+        // Сверхнизкое окно: оставляем место кнопкам, не рисуем сферу поверх текста.
+        if (menu.orbitRy == 0f) {
+            return;
+        }
         // Орбита: наклонный эллипс, по которому бежит искра.
         c.save();
-        c.rotate(ORBIT_TILT, W / 2f, mHeroY);
+        c.rotate(ORBIT_TILT, W / 2f, menu.heroY);
         strokeStyle(0x385FF3FF, 2.5f);
-        tmpRect.set(W / 2f - mOrbitRx, mHeroY - mOrbitRy, W / 2f + mOrbitRx, mHeroY + mOrbitRy);
+        tmpRect.set(W / 2f - menu.orbitRx, menu.heroY - menu.orbitRy,
+                W / 2f + menu.orbitRx, menu.heroY + menu.orbitRy);
         c.drawOval(tmpRect, pStroke);
         strokeReset();
         c.restore();
@@ -74,17 +64,17 @@ abstract class MenuScreen extends HudLayer {
         pFill.setColor(0xFFE9FDFF);
         c.drawCircle(sx, sy, 7f, pFill);
 
-        drawPlayer(c, W / 2f, mHeroY + (float) Math.sin(time * 2f) * 12f);
+        drawPlayer(c, W / 2f, menu.heroY + (float) Math.sin(time * 2f) * 12f);
         drawParticles(c);
     }
 
     /** Край планеты под сценой: тёмный шар с голубой каймой и розовым отсветом. */
     void drawPlanet(Canvas c) {
         float r = PLANET_R;
-        float cy = mPlanetTop + r;
-        if (planetShader == null || planetShaderTop != mPlanetTop) {
-            planetShaderTop = mPlanetTop;
-            planetShader = new RadialGradient(W / 2f, mPlanetTop, r * 1.4f,
+        float cy = menu.planetTop + r;
+        if (planetShader == null || planetShaderTop != menu.planetTop) {
+            planetShaderTop = menu.planetTop;
+            planetShader = new RadialGradient(W / 2f, menu.planetTop, r * 1.4f,
                     new int[]{0xFF1B1F4A, 0xFF0A0C22, 0xFF05060F},
                     new float[]{0f, 0.40f, 0.70f}, Shader.TileMode.CLAMP);
         }
@@ -139,62 +129,53 @@ abstract class MenuScreen extends HudLayer {
         drawTopBar(c, l, r);
 
         // Логотип — неоновая вывеска шрифтом Unbounded.
-        neonText(c, "NEON", cx, mLogoY, mLogoSize, C_CYAN, logoPower(0f), tfDisplay);
-        neonText(c, "DODGE", cx, mLogoY + mLogoSize * 0.98f, mLogoSize, C_MAGENTA,
+        neonText(c, "NEON", cx, menu.logoY, menu.logoSize, C_CYAN, logoPower(0f), tfDisplay);
+        neonText(c, "DODGE", cx, menu.logoY + menu.logoSize * 0.98f, menu.logoSize, C_MAGENTA,
                 logoPower(0.35f), tfDisplay);
-        text(c, sTagline, cx, mLogoY + mLogoSize * 0.98f + 64f, 34f,
-                UI_FOG, tfBold, Paint.Align.CENTER);
-
-        drawOrbitNav(c);
-
-        // Зона нажатия для старта игры между разделами и режимами
-        float row2 = mHeroY + 95f * mPodScale;
-        float zoneTop = row2 + 155f * mPodScale;
-        float zoneBottom = mSegCy - 144f - 24f;
-        float zoneCy = (zoneTop + zoneBottom) / 2f;
-        boolean playDown = pressed(B_PLAY);
-        float breathe = 0.5f + 0.5f * (float) Math.sin(time * 3.5f);
-
-        // Мягкий фон без резкой рамки
-        box(c, l, zoneTop, r, zoneBottom, 40f,
-                playDown ? 0x225FF3FF : 0x085FF3FF, 0);
-        drawGlow(c, cx, zoneCy, (r - l) * 0.45f, C_CYAN, playDown ? 45 : (int) (18 + 18 * breathe));
-
-        float iconY = zoneCy - 34f;
-        drawGlow(c, cx, iconY, 110f, C_CYAN, (int) (80 + 70 * breathe));
-        strokeStyle(withAlpha(C_CYAN, (int) (60 + 50 * breathe)), 3f);
-        c.drawCircle(cx, iconY, 44f, pStroke);
-        strokeReset();
-        pFill.setColor(withAlpha(C_CYAN, (int) (20 + 20 * breathe)));
-        c.drawCircle(cx, iconY, 44f, pFill);
-        iconPlay(c, cx + 3f, iconY, 28f, withAlpha(0xFFFFFFFF, (int) (220 + 35 * breathe)));
-
-        textGlow(c, sTapStart, cx, zoneCy + 44f, 50f,
-                0xFFFFFFFF, withAlpha(C_CYAN, (int) (160 + 95 * breathe)), tfDisplayBold, 0.28f);
-        addHit(B_PLAY, l, zoneTop, r, zoneBottom);
+        if (!menu.compact) {
+            text(c, sTagline, cx, menu.logoY + menu.logoSize * 0.98f + 64f, 34f,
+                    UI_FOG, tfBold, Paint.Align.CENTER);
+        }
 
         drawModePortals(c, l, r);
+        int best = progress.bestForMode(mode);
+        if (mode != playMode || best != playBest) {
+            playMode = mode;
+            playBest = best;
+            playSubtitle = best > 0 ? String.format(sPlayRecord, sModeNames[mode], fmt(best))
+                    : String.format(sPlayNoRecord, sModeNames[mode]);
+        }
+        primaryButton(c, B_PLAY, cx, menu.playCy, r - l, menu.playHeight,
+                sTapStart, playSubtitle, C_CYAN, 0f);
+        drawMenuNav(c, l, r);
 
         int rank = progress.rank();
         if (rank >= GameRules.MAX_RANK) {
-            text(c, sProfileMaxRank, cx, mFootY, 28f, C_GOLD, tfBold, Paint.Align.CENTER);
+            text(c, sProfileMaxRank, cx, menu.footY, 28f, C_GOLD, tfBold, Paint.Align.CENTER);
         } else {
             long need = GameRules.rankThreshold(rank + 1) - progress.neonEarned;
             text(c, String.format(sRankToNext, rank + 1, fmt(need)),
-                    cx, mFootY, 28f, 0xFF6F8199, tfBold, Paint.Align.CENTER);
+                    cx, menu.footY, 28f, 0xFF6F8199, tfBold, Paint.Align.CENTER);
         }
     }
 
     /** Верхняя строка: ранг с кольцом прогресса, баланс неона и настройки. */
     void drawTopBar(Canvas c, float l, float r) {
-        float cy = mTopBarY;
+        float cy = menu.topBarY;
         int rank = progress.rank();
         float prog = GameRules.rankProgress(progress.neonEarned);
         String rankText = String.format(sRankLabel, rank);
         String rankSub = sRankTitle[GameRules.titleIndexForRank(rank)]
                 + (rank >= GameRules.MAX_RANK ? " · MAX" : " · " + Math.round(prog * 100f) + "%");
-        float tw = Math.max(measure(rankText, 34f, tfDisplayBold), measure(rankSub, 28f, tfBold));
-        float chipR = l + 12f + 100f + 22f + tw + 32f;
+        float gx = r - 61f;
+        String neon = fmt(progress.neon);
+        float nr = gx - 61f - 36f;
+        float neonWidth = measure(neon, 36f, tfBlack);
+        float neonSize = Math.min(36f, 36f * 300f / neonWidth);
+        float nw = Math.min(neonWidth, 300f) + 100f;
+        float chipR = nr - nw - 24f;
+        float rankWidth = chipR - l - 158f;
+        float subSize = Math.min(28f, 28f * rankWidth / measure(rankSub, 28f, tfBold));
         boolean pDown = pressed(B_PROFILE);
         box(c, l, cy - 61f, chipR, cy + 61f, 61f, pDown ? UI_SURFACE_HI : UI_SURFACE, 0x1CFFFFFF);
         float ax = l + 12f + 50f;
@@ -206,7 +187,7 @@ abstract class MenuScreen extends HudLayer {
         c.drawArc(tmpRect, -90f, 360f * prog, false, pStroke);
         strokeReset();
         int si = clamp(progress.sphereSkin, 0, Progress.SPHERE_COUNT - 1);
-        drawGlow(c, ax, cy, 110f, SPHERE_OUTER[si], 120);
+        drawGlow(c, ax, cy, 96f, SPHERE_OUTER[si], 68);
         pFill.setColor(SPHERE_OUTER[si]);
         c.drawCircle(ax, cy, 34f, pFill);
         pFill.setColor(SPHERE_INNER[si]);
@@ -215,146 +196,69 @@ abstract class MenuScreen extends HudLayer {
         c.drawCircle(ax - 4f, cy - 4f, 9f, pFill);
         float tx = ax + 50f + 22f;
         text(c, rankText, tx, cy - 4f, 34f, UI_INK, tfDisplayBold, Paint.Align.LEFT);
-        text(c, rankSub, tx, cy + 34f, 28f, UI_FOG, tfBold, Paint.Align.LEFT);
+        text(c, rankSub, tx, cy + 34f, subSize, UI_FOG, tfBold, Paint.Align.LEFT);
         addHit(B_PROFILE, l, cy - 61f, chipR, cy + 61f);
 
-        float gx = r - 61f;
         roundButton(c, B_SETTINGS, gx, cy, 61f);
         iconGear(c, gx, cy, 27f, 0xFFDFF5FF);
 
-        String neon = fmt(progress.neon);
-        float nw = measure(neon, 40f, tfBlack) + 110f;
-        float nr = gx - 61f - 22f;
         boolean nDown = pressed(B_WORKSHOP);
         box(c, nr - nw, cy - 61f, nr, cy + 61f, 61f, nDown ? UI_SURFACE_HI : UI_SURFACE,
-                0x59FFD75E);
+                UI_LINE);
         iconDiamond(c, nr - nw + 44f, cy, 20f, C_GOLD);
-        textC(c, neon, nr - nw + 76f, cy, 40f, 0xFFFFE9A6, tfBlack, Paint.Align.LEFT);
+        textC(c, neon, nr - nw + 72f, cy, neonSize, UI_INK, tfBlack, Paint.Align.LEFT);
         addHit(B_WORKSHOP, nr - nw, cy - 61f, nr, cy + 61f);
     }
 
-    /**
-     * Разделы — шестигранные капсулы (форма астероидов) на орбите. Кнопки
-     * стоят на месте: по орбите бежит только искра, цели не уезжают из-под пальца.
-     */
-    void drawOrbitNav(Canvas c) {
-        int affordable = (progress.canUpgradeMultiplier() ? 1 : 0)
-                + (progress.canUpgradeCloseMultiplier() ? 1 : 0)
-                + (progress.canUpgradeBossMultiplier() ? 1 : 0)
-                + (progress.canUpgradeLevelMultiplier() ? 1 : 0)
-                + (progress.canUpgradeBonusDuration() ? 1 : 0)
-                + (progress.canUpgradeTempMultiplier() ? 1 : 0);
-        float k = mPodScale;
-        float row1 = mHeroY - 150f * k;
-        float row2 = mHeroY + 95f * k;
-        drawPod(c, B_WORKSHOP, W * 0.22f, row1, 155f * k, C_GOLD,
-                0xFFFFE9A6, 0xFF8A5A12, 0, sWorkshop, "", 0,
-                affordable > 0 ? "+" + affordable : "", -1f);
-        drawPod(c, B_STATS, W * 0.78f, row1, 155f * k, C_CYAN,
-                0xFFC8FCFF, 0xFF106A80, 3, sStats, "", 0, "", -1f);
-        drawPod(c, B_SKINS, W * 0.28f, row2, 140f * k, C_VIOLET,
-                0xFFD8C2FF, 0xFF4A2A8A, 2, sSkins, "", 0, "", -1f);
-        drawPod(c, B_RULES, W * 0.72f, row2, 140f * k, C_STEEL,
-                0xFFF2F7FB, 0xFF46566A, 4, sRulesButton, "", 0, "", -1f);
+    /** Одна неподвижная строка; орбита выше остаётся только иллюстрацией. */
+    private void drawMenuNav(Canvas c, float l, float r) {
+        float gap = MenuLayout.NAV_GAP;
+        float width = (r - l - 3f * gap) / 4f;
+        float step = width + gap;
+        drawMenuAction(c, l, width, B_WORKSHOP, sWorkshop, C_GOLD);
+        drawMenuAction(c, l + step, width, B_STATS, sStats, C_CYAN);
+        drawMenuAction(c, l + 2f * step, width, B_SKINS, sSkins, C_VIOLET);
+        drawMenuAction(c, l + 3f * step, width, B_RULES, sRulesButton, C_STEEL);
     }
 
-    /** Шестигранник «остриём вверх» с центром (x, y). */
-    void podHex(Path p, float x, float y, float w, float h) {
-        p.reset();
-        p.moveTo(x, y - h / 2f);
-        p.lineTo(x + w / 2f, y - h / 4f);
-        p.lineTo(x + w / 2f, y + h / 4f);
-        p.lineTo(x, y + h / 2f);
-        p.lineTo(x - w / 2f, y + h / 4f);
-        p.lineTo(x - w / 2f, y - h / 4f);
-        p.close();
-    }
-
-    /**
-     * Капсула раздела: металлическая рамка в цвете раздела, тёмное стекло
-     * внутри, иконка, подпись. ring ≥ 0 — рамка работает полосой прогресса.
-     */
-    void drawPod(Canvas c, int id, float x, float y, float w, int color, int light, int dark,
-                 int icon, String label, String extra, int extraColor, String badge, float ring) {
+    private void drawMenuAction(Canvas c, float left, float width, int id, String label, int color) {
+        float x = left + width / 2f;
+        float y = menu.navTop + menu.navHeight * 0.34f;
+        float bottom = menu.navTop + menu.navHeight;
         boolean down = pressed(id);
-        float s = down ? 0.94f : 1f;
-        float pw = w * s;
-        float ph = pw * 1.13f;
-        drawGlow(c, x, y, pw * 2.1f, color, down ? 140 : 95);
-
-        podHex(podPath, x, y, pw, ph);
-        if (ring >= 0f) {
-            // Рамка-прогресс: яркая часть — выполненная доля.
-            float p = clamp(ring, 0f, 1f);
-            SweepGradient sweep = new SweepGradient(x, y,
-                    new int[]{color, color, withAlpha(color, 0x30), withAlpha(color, 0x30)},
-                    new float[]{0f, p, p, 1f});
-            // Прогресс начинается сверху, а не справа.
-            shaderMatrix.setRotate(-90f, x, y);
-            sweep.setLocalMatrix(shaderMatrix);
-            pShade.setShader(sweep);
-            c.drawPath(podPath, pShade);
-        } else {
-            pShade.setShader(new LinearGradient(x - pw / 2f, y - ph / 2f, x + pw / 2f, y + ph / 2f,
-                    new int[]{light, color, dark}, new float[]{0f, 0.55f, 1f},
-                    Shader.TileMode.CLAMP));
-            c.drawPath(podPath, pShade);
-        }
-        pShade.setShader(null);
-        podHex(podPath, x, y, pw - 14f, ph - 15f);
-        pFill.setColor(down ? mix(0xFF0C1028, color, 0.25f) : 0xFF0C1028);
-        c.drawPath(podPath, pFill);
-        pFill.setColor(withAlpha(color, 0x1C));
-        c.drawCircle(x, y - ph * 0.12f, pw * 0.30f, pFill);
-
-        int ic = mix(color, 0xFFFFFFFF, 0.6f);
-        float is = pw * 0.15f;
-        switch (icon) {
-            case 0:
-                iconUpgrade(c, x, y, is, ic);
+        box(c, left, menu.navTop, left + width, bottom, 34f,
+                down ? UI_SURFACE_HI : UI_SURFACE, down ? color : UI_LINE);
+        int ink = mix(color, UI_INK, 0.38f);
+        switch (id) {
+            case B_WORKSHOP:
+                iconUpgrade(c, x, y, 24f, ink);
+                if (progress.canUpgradeAnyWorkshop()) {
+                    pFill.setColor(0xFFD6B86B);
+                    c.drawCircle(x + 50f, y - 20f, 8f, pFill);
+                }
                 break;
-            case 1:
-                iconFlag(c, x + 3f, y, is, ic);
+            case B_STATS:
+                iconBars(c, x, y, 24f, ink);
                 break;
-            case 2:
-                iconOrb(c, x + 3f, y, is, ic);
+            case B_SKINS:
+                iconOrb(c, x, y, 24f, ink);
                 break;
-            case 3:
-                iconBars(c, x, y, is, ic);
-                break;
-            default:
-                iconDoc(c, x, y, is, ic);
+            case B_RULES:
+                iconDoc(c, x, y, 24f, ink);
                 break;
         }
-
-        if (badge.length() > 0) {
-            float bw = measure(badge, 28f, tfBlack) + 28f;
-            float bx = x + pw * 0.30f;
-            float by = y - ph * 0.46f;
-            box(c, bx, by, bx + bw, by + 50f, 25f, C_GOLD, 0);
-            textC(c, badge, bx + bw / 2f, by + 25f, 28f, 0xFF2B1E02, tfBlack, Paint.Align.CENTER);
-        }
-
-        float ls = 33f * Math.max(0.85f, mPodScale);
-        float ly = y + w * 1.13f / 2f + ls * 1.35f;
-        if (extra.length() > 0) {
-            float lw = measure(label, ls, tfBold);
-            float ew = measure(extra, ls, tfBold);
-            float lx = x - (lw + 12f + ew) / 2f;
-            text(c, label, lx, ly, ls, UI_INK, tfBold, Paint.Align.LEFT);
-            text(c, extra, lx + lw + 12f, ly, ls, extraColor, tfBold, Paint.Align.LEFT);
-        } else {
-            text(c, label, x, ly, ls, UI_INK, tfBold, Paint.Align.CENTER);
-        }
-        addHit(id, x - 125f, y - ph / 2f - 10f, x + 125f, ly + 16f);
+        float size = Math.min(34f, 34f * (width - 20f) / measure(label, 34f, tfBold));
+        textC(c, label, x, menu.navTop + menu.navHeight * 0.75f, size, UI_INK, tfBold,
+                Paint.Align.CENTER);
+        addHit(id, left, menu.navTop, left + width, bottom);
     }
 
     /** Режимы — три карточки-портала с иллюстрацией, названием и рекордом. */
     void drawModePortals(Canvas c, float l, float r) {
-        float gap = 22f;
+        float gap = MenuLayout.MODE_GAP;
         float w = (r - l - gap * 2f) / 3f;
-        float h = 288f;
-        float t = mSegCy - h / 2f;
+        float h = menu.modeHeight;
+        float t = menu.modeTop;
         for (int i = 0; i < Progress.MODE_COUNT; i++) {
             float cl = l + i * (w + gap);
             float cr = cl + w;
@@ -362,9 +266,9 @@ abstract class MenuScreen extends HudLayer {
             boolean sel = i == mode;
             int mc = modeColor(i);
             boolean down = pressed(B_MODE + i);
-            tmpRect.set(cl, t, cr, t + h);
             if (sel) {
                 box(c, cl - 11f, t - 11f, cr + 11f, t + h + 11f, 61f, withAlpha(mc, 0x1A), 0);
+                tmpRect.set(cl, t, cr, t + h);
                 pShade.setShader(new LinearGradient(0f, t, 0f, t + h,
                         new int[]{mix(0xFF0A1028, mc, 0.25f), mix(0xFF0A1028, mc, 0.04f),
                                 0xFF0A1028},
@@ -378,7 +282,7 @@ abstract class MenuScreen extends HudLayer {
                 box(c, cl, t, cr, t + h, 50f, down ? UI_SURFACE_HI : 0xFA0A1028,
                         withAlpha(mc, 0x4D));
             }
-            float iy = t + 74f;
+            float iy = t + h * 0.26f;
             if (i == Progress.MODE_CLASSIC) {
                 for (int k = -1; k <= 1; k++) {
                     drawHeart(c, ccx + k * 52f, iy, 21f, C_RED, 255);
@@ -398,12 +302,13 @@ abstract class MenuScreen extends HudLayer {
                 }
                 strokeReset();
             }
-            text(c, sModeNames[i], ccx, t + 170f, 36f, sel ? UI_INK : 0xFFC9D6E4,
+            float size = Math.min(36f, 36f * (w - 24f) / measure(sModeNames[i], 36f, tfDisplayBold));
+            textC(c, sModeNames[i], ccx, t + h * 0.57f, size, sel ? UI_INK : 0xFFC9D6E4,
                     tfDisplayBold, Paint.Align.CENTER);
             int best = progress.bestForMode(i);
             String rec = best > 0 ? fmt(best)
                     : (i == Progress.MODE_ZEN ? sModeNoLose : sModeNoRecord);
-            text(c, rec, ccx, t + 222f, 30f, sel ? mix(mc, 0xFFFFFFFF, 0.5f) : 0xFF7E8FA6,
+            textC(c, rec, ccx, t + h * 0.81f, 30f, sel ? mix(mc, 0xFFFFFFFF, 0.5f) : UI_FOG,
                     tfBold, Paint.Align.CENTER);
             addHit(B_MODE + i, cl, t, cr, t + h);
         }

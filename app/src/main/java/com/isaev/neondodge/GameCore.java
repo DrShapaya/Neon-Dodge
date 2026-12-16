@@ -367,8 +367,6 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     final Path obsInnerPath = new Path();
     final Obs previewObs = new Obs();
     final Paint pShade = new Paint(Paint.ANTI_ALIAS_FLAG);
-    final Path podPath = new Path();
-    final android.graphics.Matrix shaderMatrix = new android.graphics.Matrix();
     Shader planetShader;
     float planetShaderTop = -1f;
     Shader playShader;
@@ -734,7 +732,7 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     static final int B_HZ_120 = 73;
     static final int B_MUSIC_VOLUME = 74;
     static final int B_SOUND_VOLUME = 75;
-    static final int B_MODE = 30;     // + индекс режима
+    static final int B_MODE = 33;     // 33–35: не пересекать с B_REVIVE (31)
     static final int B_CONTROL = 40;  // + тип управления
     static final int B_TAB = 50;      // + вкладка скинов
     static final int B_SKIN = 60;     // + индекс скина
@@ -773,20 +771,6 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     float volumeSliderX2 = 910f;
     float exitArmed;
     float resumeTimer;
-
-    float mTopBarY;
-    float mLogoY;
-    float mLogoSize;
-    float mHeroY = 1300f;
-    float mSegCy;
-    float mInfoY;
-    float mPlayCy;
-    float mNavCy;
-    float mFootY;
-    float mPodScale = 1f;
-    float mPlanetTop = 1400f;
-    float mOrbitRx = 360f;
-    float mOrbitRy = 200f;
 
     int hudBestValue = -1;
     String hudBestText = "";
