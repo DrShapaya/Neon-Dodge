@@ -597,7 +597,7 @@ abstract class GameLoop extends GameSpawner {
                         playSound(sndHit, 0.85f);
                         shake = Math.max(shake, 20f);
                         flash = 0.25f;
-                        float blastR = MINE_BLAST_R + PLAYER_R;
+                        float blastR = ThreatGeometry.radialContactRadius(MINE_BLAST_R, PLAYER_R);
                         if (dist2(o.x, o.y, px, py) <= blastR * blastR) {
                             hit(o);
                         } else {
@@ -882,7 +882,8 @@ abstract class GameLoop extends GameSpawner {
                 bossLaserY = boss.y + boss.r * 0.45f;
                 if (bossLaserFireTimer > 0f) {
                     bossLaserFireTimer -= dt;
-                    if (py > bossLaserY && Math.abs(px - bossLaserX) < (bossLaserWidth + PLAYER_R * 0.72f)) {
+                    float hitHalfWidth = ThreatGeometry.laserContactHalfWidth(bossLaserWidth, PLAYER_R);
+                    if (py > bossLaserY && Math.abs(px - bossLaserX) < hitHalfWidth) {
                         hitLaser();
                     }
                 } else if (bossLaserAimTimer > 0f) {
@@ -959,7 +960,8 @@ abstract class GameLoop extends GameSpawner {
                     } else {
                         boss.y = bossDashTargetY - (bossDashTargetY - bossDashStartY) * ((dashProgress - 0.5f) * 2f);
                     }
-                    if (dist2(boss.x, boss.y, px, py) < (boss.r + PLAYER_R) * (boss.r + PLAYER_R)) {
+                    float hitRadius = ThreatGeometry.radialContactRadius(boss.r, PLAYER_R);
+                    if (dist2(boss.x, boss.y, px, py) < hitRadius * hitRadius) {
                         hit(boss);
                     }
                 } else if (bossDashWarnTimer > 0f) {
@@ -968,7 +970,7 @@ abstract class GameLoop extends GameSpawner {
                         bossDashTimer = 0.65f;
                         boss.x = bossDashX;
                         bossDashStartY = boss.y;
-                        bossDashTargetY = groundY() - 40f;
+                        bossDashTargetY = ThreatGeometry.apexDashTargetY(groundY());
                         playSound(sndHit, 1.4f);
                         shake = 26f;
                     }

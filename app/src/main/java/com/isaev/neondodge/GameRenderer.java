@@ -114,6 +114,7 @@ abstract class GameRenderer extends GameLoop {
     }
 
     void drawWorld(Canvas c) {
+        drawBossWarningFills(c);
         drawBossTelegraphs(c);
         drawBossConduits(c);
         drawBossBullets(c);
@@ -191,55 +192,101 @@ abstract class GameRenderer extends GameLoop {
         }
     }
 
-    void drawBossTelegraphs(Canvas c) {
-        // 1. Прицельная линия лазера (Prism)
-        if (bossLaserAimTimer > 0f) {
-            float a = 0.5f + 0.5f * (float) Math.sin(time * 20f);
-            pStroke.setStyle(Paint.Style.STROKE);
-            pStroke.setStrokeWidth(4f);
-            pStroke.setColor(C_CYAN);
-            pStroke.setAlpha((int) (190f * a));
-            c.drawLine(bossLaserX, bossLaserY, bossLaserX, worldH, pStroke);
-
-            pFill.setColor(0x155FF3FF);
-            c.drawRect(bossLaserX - bossLaserWidth, bossLaserY,
-                    bossLaserX + bossLaserWidth, worldH, pFill);
-            pStroke.setStyle(Paint.Style.FILL);
+    void drawBossWarningFills(Canvas c) {
+        if (bossLaserAimTimer > 0f || bossLaserFireTimer > 0f) {
+            float edge = ThreatGeometry.laserContactHalfWidth(bossLaserWidth, PLAYER_R);
+            if (bossLaserFireTimer > 0f) {
+                // Soft glow is deliberately less prominent than the two contact rails.
+                pFill.setColor(withAlpha(C_CYAN, 12));
+                c.drawRect(bossLaserX - edge - 12f, bossLaserY,
+                        bossLaserX + edge + 12f, worldH, pFill);
+            }
+            pFill.setColor(withAlpha(C_CYAN, 22));
+            c.drawRect(bossLaserX - edge, bossLaserY, bossLaserX + edge, worldH, pFill);
         }
 
-        // 2. Предупреждающая полоса тарана (Striker)
         if (bossDashWarnTimer > 0f) {
-            float a = 0.5f + 0.5f * (float) Math.sin(time * 24f);
-            float laneW = 140f;
-            float topY = bossStopY();
-            pFill.setColor(withAlpha(C_ORANGE, (int) (40f * a)));
-            c.drawRect(bossDashX - laneW / 2f, topY, bossDashX + laneW / 2f, worldH, pFill);
-
-            strokeStyle(C_ORANGE, 4f);
-            pStroke.setAlpha((int) (200f * a));
-            c.drawLine(bossDashX - laneW / 2f, topY, bossDashX - laneW / 2f, worldH, pStroke);
-            c.drawLine(bossDashX + laneW / 2f, topY, bossDashX + laneW / 2f, worldH, pStroke);
-            strokeReset();
-
-            float arrowY = ((time * 600f) % (worldH - topY - 100f)) + topY + 40f;
-            textC(c, "▼ ▼ ▼", bossDashX, arrowY, 28f, C_ORANGE, tfBlack, Paint.Align.CENTER);
+            Obs boss = findDashBoss();
+            if (boss != null) {
+                float radius = ThreatGeometry.radialContactRadius(boss.r, PLAYER_R);
+                float targetY = ThreatGeometry.apexDashTargetY(groundY());
+                pFill.setColor(withAlpha(C_ORANGE, 18));
+                drawDashCorridor(c, boss.y, targetY, radius, pFill);
+            }
         }
+    }
+
+    void drawBossTelegraphs(Canvas c) {
+        if (bossLaserAimTimer > 0f) {
+            drawLaserContactRails(c, 0xFFB8E9F5);
+        }
+
+        if (bossDashWarnTimer > 0f || bossDashTimer > 0f) {
+            Obs boss = findDashBoss();
+            if (boss != null) {
+                float radius = ThreatGeometry.radialContactRadius(boss.r, PLAYER_R);
+                strokeStyle(0xFFFFCE94, 4f);
+                if (bossDashWarnTimer > 0f) {
+                    float targetY = ThreatGeometry.apexDashTargetY(groundY());
+                    drawDashCorridor(c, boss.y, targetY, radius, pStroke);
+                    drawDashChevrons(c, boss.y, targetY);
+                } else {
+                    // The swept corridor predicts the attack; only the moving circle contacts now.
+                    c.drawCircle(boss.x, boss.y, radius, pStroke);
+                }
+                strokeReset();
+            }
+        }
+    }
+
+    private Obs findDashBoss() {
+        for (int i = 0; i < obstacles.size(); i++) {
+            Obs obstacle = obstacles.get(i);
+            if (obstacle.boss) {
+                return obstacle;
+            }
+        }
+        return null;
+    }
+
+    private void drawDashCorridor(Canvas c, float fromY, float toY, float radius, Paint paint) {
+        c.drawRoundRect(bossDashX - radius, Math.min(fromY, toY) - radius,
+                bossDashX + radius, Math.max(fromY, toY) + radius, radius, radius, paint);
+    }
+
+    private void drawDashChevrons(Canvas c, float fromY, float toY) {
+        float length = Math.abs(toY - fromY);
+        if (length < 36f) {
+            return;
+        }
+        int count = clamp((int) (length / 155f), 1, 7);
+        float dir = Math.signum(toY - fromY);
+        for (int i = 1; i <= count; i++) {
+            float y = fromY + (toY - fromY) * i / (count + 1);
+            c.drawLine(bossDashX - 13f, y - 7f * dir, bossDashX, y + 7f * dir, pStroke);
+            c.drawLine(bossDashX, y + 7f * dir, bossDashX + 13f, y - 7f * dir, pStroke);
+        }
+    }
+
+    private void drawLaserContactRails(Canvas c, int color) {
+        float edge = ThreatGeometry.laserContactHalfWidth(bossLaserWidth, PLAYER_R);
+        float left = bossLaserX - edge;
+        float right = bossLaserX + edge;
+        strokeStyle(color, 4f);
+        c.drawLine(left, bossLaserY, left, worldH, pStroke);
+        c.drawLine(right, bossLaserY, right, worldH, pStroke);
+        c.drawLine(left, bossLaserY, right, bossLaserY, pStroke);
+        strokeReset();
     }
 
     void drawBossLaser(Canvas c) {
         if (bossLaserFireTimer > 0f) {
-            float laserW = bossLaserWidth * 2f;
-            pFill.setColor(0x445FF3FF);
-            c.drawRect(bossLaserX - laserW * 1.5f, bossLaserY,
-                    bossLaserX + laserW * 1.5f, worldH, pFill);
-
-            pFill.setColor(C_CYAN);
-            c.drawRect(bossLaserX - laserW, bossLaserY,
-                    bossLaserX + laserW, worldH, pFill);
-
-            pFill.setColor(0xFFFFFFFF);
-            c.drawRect(bossLaserX - laserW * 0.4f, bossLaserY,
-                    bossLaserX + laserW * 0.4f, worldH, pFill);
+            // The bright center is not the damage width: the rails show that width.
+            float coreHalfWidth = bossLaserWidth * 0.35f;
+            pFill.setColor(0xFFF2FFFF);
+            c.drawRect(bossLaserX - coreHalfWidth, bossLaserY,
+                    bossLaserX + coreHalfWidth, worldH, pFill);
+            drawLaserContactRails(c, 0xFF9BEAF4);
         }
     }
 
@@ -1168,20 +1215,8 @@ abstract class GameRenderer extends GameLoop {
 
         drawGlow(c, o.x, o.y, o.r * (armed ? 3.2f : 2.6f), mineCol, armed ? 180 : 100);
 
-        if (armed) {
-            float pulseRadar = (time * 2.5f) % 1f;
-            pFill.setColor(withAlpha(C_RED, (int) (16f + 25f * blink * fuseFrac)));
-            c.drawCircle(o.x, o.y, MINE_BLAST_R, pFill);
-
-            pStroke.setStyle(Paint.Style.STROKE);
-            pStroke.setColor(withAlpha(C_RED, (int) (140f * (1f - pulseRadar))));
-            pStroke.setStrokeWidth(3f);
-            c.drawCircle(o.x, o.y, MINE_BLAST_R * pulseRadar, pStroke);
-
-            pStroke.setColor(withAlpha(C_RED, (int) (100f + 140f * blink)));
-            pStroke.setStrokeWidth(2.5f + 1.5f * blink);
-            c.drawCircle(o.x, o.y, MINE_BLAST_R, pStroke);
-        }
+        drawMineWarningFill(c, o);
+        drawMineContactBoundary(c, o);
 
         c.save();
         c.translate(o.x, o.y);
@@ -1218,15 +1253,42 @@ abstract class GameRenderer extends GameLoop {
         pFill.setColor(armed ? (blink > 0.4f ? 0xFFFFFFFF : C_RED) : mineCol);
         c.drawCircle(0f, 0f, o.r * 0.22f, pFill);
 
-        if (armed) {
-            pStroke.setColor(0xFFFFE875);
-            pStroke.setStrokeWidth(3.5f);
-            tmpRect.set(-o.r * 0.32f, -o.r * 0.32f, o.r * 0.32f, o.r * 0.32f);
-            c.drawArc(tmpRect, -90f, (1f - fuseFrac) * 360f, false, pStroke);
-        }
-
         strokeReset();
         c.restore();
+    }
+
+    void drawMineWarningFill(Canvas c, Obs mine) {
+        if (!mine.mineArmed) {
+            return;
+        }
+        float radius = ThreatGeometry.radialContactRadius(MINE_BLAST_R, PLAYER_R);
+        float elapsed = clamp(mine.fuse / MINE_FUSE_TIME, 0f, 1f);
+        pFill.setColor(withAlpha(C_RED, 14));
+        c.drawCircle(mine.x, mine.y, radius, pFill);
+
+        // The animated inner ripple is decoration, never the contact boundary.
+        strokeStyle(withAlpha(C_RED, (int) (90f * (1f - elapsed))), 2.5f);
+        c.drawCircle(mine.x, mine.y, MINE_BLAST_R * elapsed, pStroke);
+        strokeReset();
+    }
+
+    void drawMineContactBoundary(Canvas c, Obs mine) {
+        if (!mine.mineArmed) {
+            return;
+        }
+        float radius = ThreatGeometry.radialContactRadius(MINE_BLAST_R, PLAYER_R);
+        strokeStyle(0xFFFFD3CE, 4f);
+        c.drawCircle(mine.x, mine.y, radius, pStroke);
+
+        float remaining = 1f - clamp(mine.fuse / MINE_FUSE_TIME, 0f, 1f);
+        if (remaining > 0f) {
+            float fuseRadius = radius - 14f;
+            strokeStyle(0xFFFFE875, 6f);
+            tmpRect.set(mine.x - fuseRadius, mine.y - fuseRadius,
+                    mine.x + fuseRadius, mine.y + fuseRadius);
+            c.drawArc(tmpRect, -90f, remaining * 360f, false, pStroke);
+        }
+        strokeReset();
     }
 
     /** 8. T_GRAVITY: Сингулярность — Космическая чёрная дыра с аккреционным диском и искажением пространства */
