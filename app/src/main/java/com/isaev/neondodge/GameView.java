@@ -15,8 +15,33 @@ import android.view.MotionEvent;
  */
 public class GameView extends OverlayScreens {
 
+    private final ControlAccessibility controls = new ControlAccessibility(this);
+    private boolean previewDragging;
+
     public GameView(Context context) {
         super(context);
+        setImportantForAccessibility(IMPORTANT_FOR_ACCESSIBILITY_YES);
+    }
+
+    @Override
+    public android.view.accessibility.AccessibilityNodeProvider getAccessibilityNodeProvider() {
+        return controls;
+    }
+
+    @Override
+    public boolean dispatchHoverEvent(MotionEvent event) {
+        return controls.hover(event) || super.dispatchHoverEvent(event);
+    }
+
+    void previewAt(float x, float y) {
+        previewX = x;
+        previewY = clamp((y - previewTop) / Math.max(1f, previewBottom - previewTop), 0f, 1f);
+        invalidate();
+    }
+
+    void changeOffset(float value) {
+        fingerOffset = clamp(value, OFFSET_MIN, OFFSET_MAX);
+        prefs.edit().putFloat("finger_offset", fingerOffset).apply();
     }
 
     @Override
@@ -37,6 +62,8 @@ public class GameView extends OverlayScreens {
                 return true;
             }
             if (action == MotionEvent.ACTION_DOWN) {
+                tutorialDownX = x;
+                tutorialDownY = y;
                 activePointerId = e.getPointerId(0);
             } else if (action == MotionEvent.ACTION_POINTER_DOWN) {
                 return true;
@@ -58,13 +85,23 @@ public class GameView extends OverlayScreens {
                 x = (e.getX(pointerIndex) - viewOffsetX) / scale;
                 y = e.getY(pointerIndex) / scale;
                 float ny = touchTargetY(y);
-                if (!tutorialDone
-                        && (Math.abs(x - targetX) > 25f || Math.abs(ny - targetY) > 25f)) {
+                if (!tutorialDone && action == MotionEvent.ACTION_MOVE
+                        && Math.hypot(x - tutorialDownX, y - tutorialDownY) > 64f) {
                     tutorialDone = true;
                     prefs.edit().putBoolean("tutorial_done", true).apply();
                 }
                 targetX = clamp(x, 0f, W);
                 targetY = ny;
+            }
+            return true;
+        }
+
+        if (previewDragging && action != MotionEvent.ACTION_DOWN) {
+            if (action == MotionEvent.ACTION_MOVE) {
+                previewAt(x, y);
+            } else if (action == MotionEvent.ACTION_UP || action == MotionEvent.ACTION_CANCEL) {
+                previewDragging = false;
+                pressedId = B_NONE;
             }
             return true;
         }
@@ -81,6 +118,11 @@ public class GameView extends OverlayScreens {
                 touchDownY = y;
                 touchMoved = false;
                 pressedId = hitAt(x, y);
+                if (pressedId == B_CONTROL_PREVIEW) {
+                    previewDragging = true;
+                    previewAt(x, y);
+                    return true;
+                }
                 if (pressedId == B_SLIDER) {
                     draggingOffset = true;
                     setOffsetFromX(x);
@@ -408,10 +450,15 @@ public class GameView extends OverlayScreens {
                     }
                 }
                 break;
+            case B_OFFSET_RESET:
+                changeOffset(OFFSET_DEFAULT);
+                previewX = W / 2f;
+                previewY = 0.75f;
+                break;
             case B_TUTORIAL:
                 tutorialDone = false;
                 prefs.edit().putBoolean("tutorial_done", false).apply();
-                toast(sTutorialReset);
+                startGame();
                 buzz(12);
                 break;
             default:
@@ -535,9 +582,7 @@ public class GameView extends OverlayScreens {
 
     void setOffsetFromX(float x) {
         float t = clamp((x - offsetSliderX1) / (offsetSliderX2 - offsetSliderX1), 0f, 1f);
-        fingerOffset = Math.round((OFFSET_MIN + t * (OFFSET_MAX - OFFSET_MIN)) / 5f) * 5f;
-        fingerOffset = clamp(fingerOffset, OFFSET_MIN, OFFSET_MAX);
-        prefs.edit().putFloat("finger_offset", fingerOffset).apply();
+        changeOffset(Math.round((OFFSET_MIN + t * (OFFSET_MAX - OFFSET_MIN)) / 5f) * 5f);
     }
 
     void setTargetHz(int hz) {

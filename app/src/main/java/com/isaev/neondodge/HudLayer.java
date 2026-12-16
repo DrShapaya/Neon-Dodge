@@ -272,11 +272,10 @@ abstract class HudLayer extends UiKit {
     }
 
     void drawTutorial(Canvas c) {
-        if (tutorialDone || elapsed > 6.5f) {
+        if (tutorialDone) {
             return;
         }
-        float a = clamp(elapsed / 0.6f, 0f, 1f)
-                * clamp((6.5f - elapsed) / 1.0f, 0f, 1f);
+        float a = clamp(elapsed / 0.6f, 0f, 1f);
         if (a <= 0.01f) {
             return;
         }

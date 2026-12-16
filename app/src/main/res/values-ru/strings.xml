@@ -26,6 +26,9 @@
     <string name="music_volume">Громкость музыки</string>
     <string name="sound_volume">Громкость звуков</string>
     <string name="settings">Настройки</string>
+    <string name="control_preview">Пример касания: палец → цель корабля</string>
+    <string name="control_reset">Сбросить отступ</string>
+    <string name="control_practice">Попробовать один манёвр</string>
     <string name="control_mode">Управление</string>
     <string name="control_above">Над пальцем</string>
     <string name="control_at">Под пальцем</string>

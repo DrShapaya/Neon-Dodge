@@ -276,6 +276,10 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     int targetHz = 60;
     String languageTag = "ru";
     boolean tutorialDone;
+    float tutorialDownX, tutorialDownY;
+    float previewX = 540f, previewY = 0.75f, previewTop, previewBottom;
+    static final int B_CONTROL_PREVIEW = 130, B_OFFSET_RESET = 131;
+    String sControlPreview, sControlReset, sControlPractice;
     float fingerOffset = OFFSET_DEFAULT;
     boolean draggingOffset;
     int draggingAudioSlider = B_NONE;

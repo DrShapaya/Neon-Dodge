@@ -181,6 +181,24 @@ abstract class OverlayScreens extends InfoScreens {
         drawWrapped(c, hint, l + 36f, sly + 70f, 24f, r - l - 72f,
                 offsetEnabled ? UI_FOG : 0xCC7CF9D0, tfMed, Paint.Align.LEFT, 34f);
         y += ch + 32f;
+        textC(c, sControlPreview, l + 36f, y + 26f, 26f, UI_INK, tfMed, Paint.Align.LEFT);
+        previewTop = y + 60f;
+        previewBottom = previewTop + 224f;
+        card(c, l, previewTop, r, previewBottom, 0, false);
+        float tx = clamp(previewX, l + 30f, r - 30f);
+        float fy = clamp(previewTop + (previewBottom - previewTop) * previewY,
+                previewTop + 26f, previewBottom - 26f);
+        float ship = Math.max(previewTop + 26f, fy - effectiveFingerOffset() * 0.48f);
+        strokeStyle(0xFFC4D9EB, 2f);
+        c.drawLine(tx, fy, tx, ship, pStroke);
+        c.drawCircle(tx, fy, 22f, pStroke);
+        strokeReset();
+        pFill.setColor(C_CYAN);
+        c.drawCircle(tx, ship, 11f, pFill);
+        addHit(B_CONTROL_PREVIEW, l, previewTop, r, previewBottom);
+        y = previewBottom + 20f;
+        secondaryButton(c, B_OFFSET_RESET, W / 2f, y + 54f, r - l, 108f, sControlReset, C_CYAN, UI_INK);
+        y += 142f;
 
         y = sectionLabel(c, sLanguage, y);
         float optionH = 104f;
@@ -229,7 +247,7 @@ abstract class OverlayScreens extends InfoScreens {
         if (down) {
             box(c, l, y, r, y + h, 28f, 0x18FFFFFF, 0);
         }
-        textC(c, sReplayTutorial, l + 36f, y + h / 2f, 29f, UI_INK, tfMed, Paint.Align.LEFT);
+        textC(c, sControlPractice, l + 36f, y + h / 2f, 29f, UI_INK, tfMed, Paint.Align.LEFT);
         iconReplay(c, r - 56f, y + h / 2f, 20f, UI_FOG);
         addHit(B_TUTORIAL, l, y, r, y + h);
         y += h + 40f;

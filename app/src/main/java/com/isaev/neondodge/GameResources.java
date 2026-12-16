@@ -44,6 +44,9 @@ abstract class GameResources extends GameCore {
         sOff = context.getString(R.string.off);
         sTutorial = context.getString(R.string.tutorial);
         sSettings = context.getString(R.string.settings);
+        sControlPreview = context.getString(R.string.control_preview);
+        sControlReset = context.getString(R.string.control_reset);
+        sControlPractice = context.getString(R.string.control_practice);
         sControlMode = context.getString(R.string.control_mode);
         sControlAbove = context.getString(R.string.control_above);
         sControlAt = context.getString(R.string.control_at);

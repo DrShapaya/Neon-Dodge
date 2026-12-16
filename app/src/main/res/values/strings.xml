@@ -26,6 +26,9 @@
     <string name="music_volume">Music volume</string>
     <string name="sound_volume">Sound volume</string>
     <string name="settings">Settings</string>
+    <string name="control_preview">Touch preview: finger → ship target</string>
+    <string name="control_reset">Reset offset</string>
+    <string name="control_practice">Practice one move</string>
     <string name="control_mode">Controls</string>
     <string name="control_above">Above finger</string>
     <string name="control_at">Under finger</string>
