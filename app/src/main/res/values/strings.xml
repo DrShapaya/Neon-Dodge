@@ -76,6 +76,11 @@
     <string name="mode_hardcore">Hardcore</string>
     <string name="mode_zen">Zen</string>
     <string name="mode_classic_hint">Three lives, rising difficulty</string>
+    <string name="hardcore_records">Overall: %1$s · Without revival: %2$s</string>
+    <string name="hardcore_assisted">This run used a rewarded revival</string>
+    <string name="hardcore_pending">This run is still open</string>
+    <string name="hardcore_clean">This run finished without a rewarded revival</string>
+    <string name="hardcore_record_rules" formatted="false">One life, ×2 score, +50% neon at the end. A shield can absorb a hit; the Emergency Phase upgrade can save you from a fatal hit. Neither disqualifies the record without revival. Only continuing after receiving the ad reward does. Older scores continue to count toward the overall record.</string>
     <string name="mode_hardcore_hint">One life, no hearts, x2 multiplier</string>
     <string name="mode_zen_hint">No game over, no neon for score</string>
 

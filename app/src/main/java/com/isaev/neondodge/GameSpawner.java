@@ -821,7 +821,7 @@ abstract class GameSpawner extends GameAudio {
         scoreBanked = true;
         int finalScore = score >= Integer.MAX_VALUE
                 ? Integer.MAX_VALUE : Math.max(0, (int) score);
-        progress.recordScore(mode, finalScore);
+        progress.recordScore(mode, finalScore, reviveUsed);
         // «Дзен» — тренировка: рекорд обновляется, но неон за очки не даётся.
         // Неон считается от базы забега: множители очков влияют на него только
         // до потолка ×3, а «Хардкор» даёт фиксированный бонус +50%.

@@ -346,10 +346,21 @@ abstract class OverlayScreens extends InfoScreens {
                 ? (runPrevBest > 0 ? String.format(sRecordWas, fmt(runPrevBest),
                 fmt((int) score - runPrevBest)) : sRecordFirst)
                 : sBest + "  " + fmt(best);
-        text(c, under, cx, top + 462f, 34f, newRecord ? 0xFFC9B98A : UI_FOG, tfBold,
-                Paint.Align.CENTER);
-
         float y = top + 514f;
+        if (mode == Progress.MODE_HARDCORE) {
+            int clean = progress.hardcoreBestWithoutRewardedRevive;
+            String marks = getContext().getString(R.string.hardcore_records,
+                    best > 0 ? fmt(best) : "—", clean > 0 ? fmt(clean) : "—");
+            String status = getContext().getString(reviveUsed ? R.string.hardcore_assisted
+                    : revivePending ? R.string.hardcore_pending : R.string.hardcore_clean);
+            float size = Math.min(30f, 30f * (r - l)
+                    / Math.max(1f, measure(marks, 30f, tfBold)));
+            textC(c, marks, cx, top + 449f, size, UI_INK, tfBold, Paint.Align.CENTER);
+            textC(c, status, cx, top + 489f, 25f, UI_FOG, tfMed, Paint.Align.CENTER);
+        } else {
+            text(c, under, cx, top + 462f, 34f, newRecord ? 0xFFC9B98A : UI_FOG, tfBold,
+                    Paint.Align.CENTER);
+        }
         y = drawRankCard(c, l, r, y) + 26f;
 
         // Три плитки статистики.

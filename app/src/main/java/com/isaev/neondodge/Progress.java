@@ -47,6 +47,7 @@ final class Progress {
     private final SharedPreferences prefs;
 
     int best;
+    int hardcoreBestWithoutRewardedRevive;
     final int[] bestByMode = new int[MODE_COUNT];
     int runs;
     int dodged;
@@ -102,6 +103,7 @@ final class Progress {
         prefs = context.getSharedPreferences("neon_dodge", Context.MODE_PRIVATE);
 
         best = prefs.getInt("best", 0);
+        hardcoreBestWithoutRewardedRevive = Math.max(0, prefs.getInt("hardcore_best_without_revive", 0));
         boolean hasModeBestKeys = prefs.contains("best_mode_" + MODE_CLASSIC);
         for (int i = 0; i < MODE_COUNT; i++) {
             bestByMode[i] = prefs.getInt("best_mode_" + i, 0);
@@ -425,7 +427,10 @@ final class Progress {
     }
 
     /** Пишет результат в рекорд режима и в общий рекорд. */
-    void recordScore(int m, int score) {
+    void recordScore(int m, int score, boolean rewardedReviveUsed) {
+        if (m == MODE_HARDCORE && !rewardedReviveUsed) {
+            hardcoreBestWithoutRewardedRevive = Math.max(hardcoreBestWithoutRewardedRevive, score);
+        }
         if (m >= 0 && m < MODE_COUNT && score > bestByMode[m]) {
             bestByMode[m] = score;
         }
@@ -437,6 +442,7 @@ final class Progress {
     void saveStats() {
         SharedPreferences.Editor e = prefs.edit()
                 .putInt("best", best)
+                .putInt("hardcore_best_without_revive", hardcoreBestWithoutRewardedRevive)
                 .putInt("stat_runs", runs)
                 .putInt("stat_dodged", dodged)
                 .putInt("stat_stars", stars)

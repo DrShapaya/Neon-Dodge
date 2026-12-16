@@ -458,6 +458,15 @@ abstract class InfoScreens extends MenuScreen {
                 0xFFE0ECF6, tfMed, Paint.Align.LEFT, 36f);
         y += multCardH + 22f;
 
+        y = sectionLabel(c, sModeNames[Progress.MODE_HARDCORE], y);
+        String hardcoreRules = getContext().getString(R.string.hardcore_record_rules);
+        int hardcoreLines = countWrapped(hardcoreRules, 25f, r - l - 50f, tfMed);
+        float hardcoreHeight = 40f + hardcoreLines * 36f;
+        box(c, l, y, r, y + hardcoreHeight, 22f, UI_SURFACE, 0x2EFF4F6A);
+        drawWrapped(c, hardcoreRules, l + 25f, y + 30f, 25f, r - l - 50f,
+                UI_INK, tfMed, Paint.Align.LEFT, 36f);
+        y += hardcoreHeight + 22f;
+
         y = sectionLabel(c, sRulesProgress, y);
         for (int i = 0; i < sRuleProgress.length; i++) {
             int lines = countWrapped(sRuleProgress[i], 25f, r - l - 76f, tfMed);

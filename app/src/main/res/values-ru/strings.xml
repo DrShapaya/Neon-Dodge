@@ -76,6 +76,11 @@
     <string name="mode_hardcore">Хардкор</string>
     <string name="mode_zen">Дзен</string>
     <string name="mode_classic_hint">Три жизни, сложность растёт</string>
+    <string name="hardcore_records">Общий: %1$s · Без возрождения: %2$s</string>
+    <string name="hardcore_assisted">В этом забеге использовано возрождение за рекламу</string>
+    <string name="hardcore_pending">Этот забег ещё не завершён</string>
+    <string name="hardcore_clean">Забег завершён без возрождения за рекламу</string>
+    <string name="hardcore_record_rules" formatted="false">Одна жизнь, ×2 к счёту и +50% неона по итогам. Щит может поглотить удар, а улучшение «Аварийная фаза» спасает от смертельного попадания. Оба не мешают рекорду без возрождения. В нём не учитываются только забеги с продолжением за награду рекламы. Старые результаты остаются в общем рекорде.</string>
     <string name="mode_hardcore_hint">Одна жизнь, без сердец, множитель x2</string>
     <string name="mode_zen_hint">Без проигрыша и без неона за очки</string>
 
