@@ -28,6 +28,21 @@ public class GameView extends OverlayScreens {
         float y = e.getY() / scale;
         int action = e.getActionMasked();
 
+        if (showHudGuide) {
+            if (action == MotionEvent.ACTION_DOWN) {
+                pressedId = hitAt(x, y);
+                return true;
+            } else if (action == MotionEvent.ACTION_UP) {
+                int hit = hitAt(x, y);
+                if (hit != B_NONE && hit == pressedId) {
+                    onButton(hit);
+                }
+                pressedId = B_NONE;
+                return true;
+            }
+            return true;
+        }
+
         if (state == ST_PLAY) {
             if (inputLock > 0f) {
                 return true;
@@ -256,7 +271,8 @@ public class GameView extends OverlayScreens {
             case B_WORKSHOP_UPGRADE_BOSS:
                 if (progress.upgradeBossMultiplier()) {
                     int essPct = Math.round((progress.essenceNeonBonus() - 1f) * 100f);
-                    toast(sWorkshopEssenceBoost + " · " + String.format(sWorkshopEssenceBoostStep, essPct));
+                    toast(sWorkshopEssenceBoost + " · "
+                            + String.format(sWorkshopEssenceBoostStep, essPct, fmtMult(progress.bossMultiplier())));
                     buzz(18);
                 } else {
                     toast(sWorkshopNext + " · " + fmt(progress.bossMultiplierUpgradeCost()));
@@ -341,6 +357,13 @@ public class GameView extends OverlayScreens {
                     scrollVel = 0f;
                 }
                 break;
+            case B_RULES_TAB_TITANS:
+                if (rulesTab != 3) {
+                    rulesTab = 3;
+                    scrollY = 0f;
+                    scrollVel = 0f;
+                }
+                break;
             case B_RULES:
                 rulesReturn = ST_MENU;
                 go(ST_RULES);
@@ -413,6 +436,29 @@ public class GameView extends OverlayScreens {
                 prefs.edit().putBoolean("tutorial_done", false).apply();
                 toast(sTutorialReset);
                 buzz(12);
+                break;
+            case B_HUD_GUIDE:
+                showHudGuide = true;
+                hudGuideStep = 0;
+                buzz(12);
+                break;
+            case B_GUIDE_NEXT:
+                if (hudGuideStep < HUD_GUIDE_STEPS - 1) {
+                    hudGuideStep++;
+                }
+                buzz(10);
+                break;
+            case B_GUIDE_PREV:
+                if (hudGuideStep > 0) {
+                    hudGuideStep--;
+                }
+                buzz(10);
+                break;
+            case B_GUIDE_CLOSE:
+                showHudGuide = false;
+                hudGuideDone = true;
+                prefs.edit().putBoolean("hud_guide_done", true).apply();
+                buzz(14);
                 break;
             default:
                 if (id >= B_MODE && id < B_MODE + Progress.MODE_COUNT) {

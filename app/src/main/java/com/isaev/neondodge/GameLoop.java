@@ -219,6 +219,10 @@ abstract class GameLoop extends GameSpawner {
             if (resumeTimer > 0f) {
                 resumeTimer = Math.max(0f, resumeTimer - dt);
                 updateResume(dt);
+            } else if (hitStop > 0f) {
+                hitStop = Math.max(0f, hitStop - dt);
+                targetX = clamp(targetX, PLAYER_R + 6f, W - PLAYER_R - 6f);
+                targetY = clamp(targetY, playerMinY(), playerMaxY());
             } else {
                 updatePlay(dt);
             }
@@ -295,12 +299,15 @@ abstract class GameLoop extends GameSpawner {
             }
         }
 
-        int level = (int) (elapsed / 22.5f);
+        int level = (int) (elapsed / 30f);
         if (level > lastLevel) {
             lastLevel = level;
-            if (level <= 4) {
-                announceTimer = 1.7f;
-            }
+            float waveStep = 0.10f + progress.levelMultiplierStep() * 0.50f;
+            levelMult += waveStep;
+            announceTimer = 1.65f;
+            float waveBonus = award(120f * level);
+            addScorePop(px, py - 85f, sSpeedUp + " +" + fmt((int) waveBonus), C_CYAN);
+            playSound(sndPower, 1.15f);
         }
 
         if (invuln > 0f) {
@@ -315,13 +322,31 @@ abstract class GameLoop extends GameSpawner {
 
         updateLateEvent(dt);
 
-        // Mini-bosses arrive every two minutes. The stage keeps increasing, so
-        // long record runs continue to get a readable tempo spike.
-        int minute = (int) (elapsed / 60f);
-        if (minute >= 2 && (minute & 1) == 0 && minute > lastBossMinute) {
-            lastBossMinute = minute;
-            spawnBoss(minute);
-            announceTimer = 2.4f;
+        // Титаны приходят каждые 75 секунд. Короткий импульс ЭМИ (1.6 с) очищает поле
+        // и предупреждает игрока без блокировки обзора громоздкими окнами.
+        if (elapsed >= nextBossAt) {
+            nextBossAt += BOSS_INTERVAL;
+            if (bossSys.active()) {
+                bossPending = true;
+                bossQueueTimer = 8f;
+            } else if (!bossApproachingWarning) {
+                triggerBossApproachEmp();
+            }
+        }
+        if (bossApproachingWarning) {
+            bossWarnTimer -= dt;
+            if (bossWarnTimer <= 0f) {
+                bossApproachingWarning = false;
+                spawnBoss(++bossSys.stage);
+                announceTimer = 2.2f;
+            }
+        }
+        if (bossPending && !bossSys.active() && !bossApproachingWarning) {
+            bossQueueTimer -= dt;
+            if (bossQueueTimer <= 0f) {
+                bossPending = false;
+                triggerBossApproachEmp();
+            }
         }
 
         targetX = clamp(targetX, PLAYER_R + 6f, W - PLAYER_R - 6f);
@@ -394,7 +419,7 @@ abstract class GameLoop extends GameSpawner {
         float sdt = dt * slowFactor();
 
         spawnTimer -= sdt;
-        if (!bossActive && spawnTimer <= 0f && spawnPauseTimer <= 0f && elapsed > 0.7f) {
+        if (!bossSys.active() && spawnTimer <= 0f && spawnPauseTimer <= 0f && elapsed > 0.7f) {
             spawnObstacle();
             float base;
             if (zenMode) {
@@ -424,25 +449,12 @@ abstract class GameLoop extends GameSpawner {
 
         specialTimer -= dt;
         if (specialTimer <= 0f && elapsed > 3f) {
-            float v = pickupRnd.nextFloat();
-            if (v < 0.20f) {
-                spawnPickup(P_SHIELD);
-            } else if (v < 0.38f) {
-                spawnPickup(P_MAGNET);
-            } else if (v < 0.56f) {
-                spawnPickup(P_SLOW);
-            } else if (v < 0.72f) {
-                spawnPickup(P_BOMB);
-            } else if (v < 0.87f) {
-                spawnPickup(P_PHASE);
-            } else {
-                spawnPickup(P_DOUBLE);
-            }
+            spawnRandomSpecialPickup();
             specialTimer = 15f + pickupRnd.nextFloat() * 9f;
         }
 
         updateObstacles(dt);
-        updateBossMechanics(sdt);
+        updateBossMechanics(dt, sdt);
         updatePickups(dt);
 
         checkTimer -= dt;
@@ -457,17 +469,104 @@ abstract class GameLoop extends GameSpawner {
         }
     }
 
-    /** Runs a short late-game pattern every 45 seconds after the pressure ramp. */
+    void spawnRandomSpecialPickup() {
+        float v = pickupRnd.nextFloat();
+        if (v < 0.20f) {
+            spawnPickup(P_SHIELD);
+        } else if (v < 0.38f) {
+            spawnPickup(P_MAGNET);
+        } else if (v < 0.56f) {
+            spawnPickup(P_SLOW);
+        } else if (v < 0.72f) {
+            spawnPickup(P_BOMB);
+        } else if (v < 0.87f) {
+            spawnPickup(P_PHASE);
+        } else {
+            spawnPickup(P_DOUBLE);
+        }
+    }
+
+    void triggerBossApproachEmp() {
+        if (runEventKind != RE_NONE) {
+            runEventKind = RE_NONE;
+            runEventLeft = 0f;
+            runEventTimer = 16f;
+            flareWarnTimer = 0f;
+            flareFireTimer = 0f;
+        }
+        bossApproachingWarning = true;
+        bossWarnTimer = 1.6f;
+        bossBriefingDismissed = true;
+        bossCardTimer = 0f;
+        spawnPauseTimer = 2.4f;
+        for (int i = obstacles.size() - 1; i >= 0; i--) {
+            Obs obs = obstacles.get(i);
+            if (!obs.boss) {
+                explode(obs.x, obs.y, 8, obs.color);
+                obstacles.remove(i);
+            }
+        }
+        bombWaveOriginX = W / 2f;
+        bombWaveOriginY = worldH / 2f;
+        bombWaveTimer = BOMB_WAVE_DURATION * 1.3f;
+        playSound(sndPower, 0.85f);
+        shake = 20f;
+        flash = 0.30f;
+        announceTimer = 1.6f;
+    }
+
+    /** Динамические тематические события арены: 6 разных волн с наградой за прохождение. */
     void updateLateEvent(float dt) {
-        if (bossActive) {
+        if (bossSys.active() || bossApproachingWarning) {
+            flareWarnTimer = 0f;
+            flareFireTimer = 0f;
             return;
         }
         if (runEventKind != RE_NONE) {
             runEventLeft -= dt;
+            float sdt = dt * slowFactor();
+            if (runEventKind == RE_SOLAR_FLARE) {
+                updateSolarFlares(sdt);
+            }
+            runEventWaveTimer -= sdt;
+            if (runEventWaveTimer <= 0f) {
+                if (runEventKind == RE_STAR_FALL) {
+                    runEventWaveTimer = 0.95f;
+                    spawnPickup(P_STAR);
+                } else if (runEventKind == RE_BLUE_RUSH) {
+                    runEventWaveTimer = 2.4f;
+                    spawnLateEventPattern(T_BLUE, 2);
+                } else if (runEventKind == RE_GRAVITY_SURGE) {
+                    runEventWaveTimer = 3.2f;
+                    spawnPickup(P_STAR);
+                    if (countType(T_GRAVITY) < 2) {
+                        spawnLateEventPattern(T_GRAVITY, 1);
+                    }
+                } else if (runEventKind == RE_MINE_STORM) {
+                    runEventWaveTimer = 3.4f;
+                    spawnLateEventPattern(T_MINE, 2);
+                } else if (runEventKind == RE_SPLIT_FIELD) {
+                    runEventWaveTimer = 3.2f;
+                    spawnLateEventPattern(T_SPLIT, 2);
+                } else if (runEventKind == RE_SOLAR_FLARE) {
+                    runEventWaveTimer = 3.0f;
+                    spawnLateEventPattern(T_ORANGE, 2);
+                }
+            }
             if (runEventLeft <= 0f) {
                 runEventKind = RE_NONE;
                 runEventLeft = 0f;
-                runEventTimer = 45f;
+                runEventTimer = EVENT_COOLDOWN;
+                flareWarnTimer = 0f;
+                flareFireTimer = 0f;
+                float clearPts = award(250f * (1f + 0.25f * lastLevel));
+                addScorePop(px, py - 95f, sEventCleared + " +" + fmt((int) clearPts), C_MINT);
+                toast(sEventCleared + " +" + fmt((int) clearPts));
+                spawnPickup(P_STAR);
+                if (pickupRnd.nextFloat() < 0.40f) {
+                    spawnRandomSpecialPickup();
+                }
+                playSound(sndPower, 1.3f);
             }
             return;
         }
@@ -476,23 +575,94 @@ abstract class GameLoop extends GameSpawner {
         }
         runEventTimer -= dt;
         if (runEventTimer <= 0f) {
-            int cycle = Math.max(0, (int) ((elapsed - LATE_EVENT_START) / 45f));
-            runEventKind = (cycle & 1) == 0 ? RE_MINE_STORM : RE_SPLIT_FIELD;
-            runEventLeft = 15f;
-            runEventTimer = 45f;
-            if (runEventKind == RE_MINE_STORM) {
-                toast(sLateMineStorm);
-                spawnLateEventPattern(T_MINE, 4);
-            } else {
-                toast(sLateSplitField);
-                spawnLateEventPattern(T_SPLIT, 4);
+            runEventKind = (runEventSeq % RE_COUNT) + 1;
+            runEventSeq++;
+            runEventLeft = EVENT_DURATION;
+            runEventTimer = EVENT_COOLDOWN;
+            runEventWaveTimer = 1.3f;
+            playSound(sndPower, 1.25f);
+            shake = Math.max(shake, 12f);
+            switch (runEventKind) {
+                case RE_MINE_STORM:
+                    toast(sLateMineStorm);
+                    spawnLateEventPattern(T_MINE, 3);
+                    break;
+                case RE_SPLIT_FIELD:
+                    toast(sLateSplitField);
+                    spawnLateEventPattern(T_SPLIT, 3);
+                    break;
+                case RE_BLUE_RUSH:
+                    toast(sLateBlueRush);
+                    spawnLateEventPattern(T_BLUE, 3);
+                    break;
+                case RE_STAR_FALL:
+                    toast(sLateStarFall);
+                    for (int s = 0; s < 3; s++) {
+                        spawnPickup(P_STAR);
+                    }
+                    spawnLateEventPattern(T_GREEN, 2);
+                    break;
+                case RE_GRAVITY_SURGE:
+                    toast(sLateGravitySurge);
+                    spawnLateEventPattern(T_GRAVITY, 2);
+                    spawnPickup(P_STAR);
+                    break;
+                case RE_SOLAR_FLARE:
+                default:
+                    toast(sLateSolarFlare);
+                    flareCooldown = 0.5f;
+                    flareWarnTimer = 0f;
+                    flareFireTimer = 0f;
+                    spawnLateEventPattern(T_ORANGE, 2);
+                    break;
+            }
+        }
+    }
+
+    void updateSolarFlares(float dt) {
+        if (flareFireTimer > 0f) {
+            flareFireTimer = Math.max(0f, flareFireTimer - dt);
+            float hitHalf = 30f + PLAYER_R * 0.72f;
+            if (Math.abs(px - flareX1) <= hitHalf || Math.abs(px - flareX2) <= hitHalf) {
+                hitLaser();
+            }
+        } else if (flareWarnTimer > 0f) {
+            flareWarnTimer -= dt;
+            if (flareWarnTimer <= 0f) {
+                flareFireTimer = 0.36f;
+                playSound(sndPower, 1.55f);
+                shake = Math.max(shake, 16f);
+            }
+        } else {
+            flareCooldown -= dt;
+            if (flareCooldown <= 0f) {
+                flareCooldown = 2.6f;
+                flareWarnTimer = 0.95f;
+                float margin = 100f;
+                flareX1 = clamp(px + (gameRnd.nextFloat() - 0.5f) * 180f, margin, W - margin);
+                float dir = flareX1 < W * 0.5f ? 1f : -1f;
+                flareX2 = clamp(flareX1 + dir * (280f + gameRnd.nextFloat() * 140f), margin, W - margin);
+                playSound(sndPower, 1.05f);
             }
         }
     }
 
     void spawnLateEventPattern(int type, int count) {
         for (int i = 0; i < count; i++) {
+            int before = obstacles.size();
             spawnObstacle(type);
+            if (obstacles.size() > before) {
+                Obs o = obstacles.get(obstacles.size() - 1);
+                float slotX = W * ((i + 1f) / (count + 1f)) + (gameRnd.nextFloat() - 0.5f) * 90f;
+                float minX = o.r + 36f;
+                float maxX = W - o.r - 36f;
+                o.x = clamp(slotX, minX, maxX);
+                if (!GameRules.spawnLaneIsSafe(o.x, px, 155f)) {
+                    o.x = clamp(o.x + (o.x < W / 2f ? 210f : -210f), minX, maxX);
+                }
+                o.y = -o.r - 45f - i * 145f;
+                o.warnTimer = Math.max(o.warnTimer, 1.0f);
+            }
         }
     }
 
@@ -518,21 +688,24 @@ abstract class GameLoop extends GameSpawner {
             pullX += dx / d * strength;
             pullY += dy / d * strength;
         }
-        if (bossActive && bossKind == BOSS_KIND_VORTEX && bossStunTimer <= 0f) {
+        if (bossSys.state == BossSystem.FIGHT && bossSys.kind == BOSS_KIND_VORTEX && bossSys.stun <= 0f
+                && bossHasArrived()) {
             float dx = (W / 2f) - px;
             float dy = bossStopY() - py;
             float d2 = dx * dx + dy * dy;
             if (d2 > 1f) {
                 float d = (float) Math.sqrt(d2);
-                float strength = 75f;
+                // Импульс «притянуло—отпустило»: короткий, но заметный рывок к центру.
+                float strength = bossPullPulseTimer > 0f ? 235f : 75f;
                 pullX += (dx / d) * strength;
                 pullY += (dy / d) * (strength * 0.4f);
             }
         }
         float pullLen = (float) Math.sqrt(pullX * pullX + pullY * pullY);
-        if (pullLen > 132f) {
-            pullX *= 132f / pullLen;
-            pullY *= 132f / pullLen;
+        float pullCap = bossPullPulseTimer > 0f ? 260f : 132f;
+        if (pullLen > pullCap) {
+            pullX *= pullCap / pullLen;
+            pullY *= pullCap / pullLen;
         }
         px += (targetX + pullX - px) * k;
         py += (targetY + pullY - py) * k;
@@ -567,7 +740,14 @@ abstract class GameLoop extends GameSpawner {
                     o.vy = 0f;
                     o.vx = 0f;
                 } else {
-                    o.vy = o.y < stopY ? o.baseVy : 0f;
+                    // Плавное торможение при входе на арену
+                    if (o.y < stopY) {
+                        float dist = stopY - o.y;
+                        o.vy = Math.max(90f, o.baseVy * clamp(dist / 220f, 0.25f, 1f));
+                    } else {
+                        o.vy = 0f;
+                    }
+                    o.vx = 0f;
                 }
             } else if (o.type == T_ORANGE) {
                 o.burstPhase += sdt;
@@ -594,6 +774,7 @@ abstract class GameLoop extends GameSpawner {
                     o.vx *= 0.12f;
                     if (o.fuse >= MINE_FUSE_TIME) {
                         explode(o.x, o.y, 32, o.color);
+                        addParticle(o.x, o.y, 0f, 0f, 0.36f, MINE_BLAST_R, C_RED, 0f, 4);
                         playSound(sndHit, 0.85f);
                         shake = Math.max(shake, 20f);
                         flash = 0.25f;
@@ -615,7 +796,9 @@ abstract class GameLoop extends GameSpawner {
             }
 
             o.y += o.vy * sdt;
-            o.x += o.vx * sdt;
+            if (!o.boss) {
+                o.x += o.vx * sdt;
+            }
 
             if (o.type == T_SPLIT && o.canSplit && o.y >= o.splitY) {
                 obstacles.remove(i);
@@ -623,7 +806,7 @@ abstract class GameLoop extends GameSpawner {
                 continue;
             }
 
-            if (o.type == T_GREEN || o.boss) {
+            if (o.type == T_GREEN) {
                 if (o.x < o.r + 8f) {
                     o.x = o.r + 8f;
                     o.vx = Math.abs(o.vx);
@@ -706,12 +889,36 @@ abstract class GameLoop extends GameSpawner {
                 }
             }
 
+            if (phaseTimer > 0f && !o.boss && !o.phaseScored && state == ST_PLAY) {
+                float pr = o.r + PLAYER_R * 0.9f;
+                if (dist2(o.x, o.y, px, py) < pr * pr) {
+                    o.phaseScored = true;
+                    combo++;
+                    if (combo > runMaxCombo) {
+                        runMaxCombo = combo;
+                    }
+                    if (countsPersistentProgress() && combo > progress.bestCombo) {
+                        progress.bestCombo = combo;
+                    }
+                    comboTimer = 2.2f + progress.comboExtraTime();
+                    comboPop = 1f;
+                    float pts = award(85f);
+                    addScorePop(o.x, o.y - 30f, sPhaseShiftBonus + " +" + fmt((int) pts), C_VIOLET);
+                    explode(o.x, o.y, 14, C_VIOLET);
+                    playSound(sndCoin, 1.35f);
+                    buzz(12);
+                }
+            }
+
             if (phaseTimer <= 0f && invuln <= 0f && state == ST_PLAY) {
+                if (o.boss && !bossBodyIsDangerous(o)) {
+                    continue;
+                }
                 float rr = o.r * 0.80f + PLAYER_R * 0.80f;
                 if (dist2(o.x, o.y, px, py) < rr * rr) {
                     boolean survivesShield = (o.type == T_ARMOR || o.boss)
                             && shieldCharges > 0 && !zenMode;
-                    if (o.type == T_ARMOR && survivesShield) {
+                    if (o.type == T_ARMOR && !o.boss && survivesShield) {
                         o.armorHits = GameRules.nextArmorHits(o.armorHits);
                         o.bounceFlash = 1f;
                         toast(sArmorCracked);
@@ -719,7 +926,7 @@ abstract class GameLoop extends GameSpawner {
                         continue;
                     }
                     if (o.boss) {
-                        hit(o);
+                        hitBossBody(o);
                         continue;
                     }
                     if (!survivesShield) {
@@ -735,6 +942,41 @@ abstract class GameLoop extends GameSpawner {
         }
     }
 
+    boolean bossHasArrived() {
+        Obs boss = findBossObs();
+        return bossSys.state == BossSystem.FIGHT
+                && boss != null && boss.y >= bossStopY() - 1f;
+    }
+
+    boolean bossBodyIsDangerous(Obs boss) {
+        return bossSys.state == BossSystem.FIGHT && boss.y >= bossStopY() - 1f;
+    }
+
+    /** Контакт с телом титана: урон, отброс игрока и короткая отдача босса. */
+    void hitBossBody(Obs boss) {
+        if (invuln > 0f || phaseTimer > 0f || state != ST_PLAY) {
+            return;
+        }
+        hit(boss);
+        float dx = px - boss.x;
+        float dy = py - boss.y;
+        float d = (float) Math.sqrt(dx * dx + dy * dy);
+        if (d < 1f) {
+            dx = 0f;
+            dy = 1f;
+            d = 1f;
+        }
+        float push = 140f;
+        float nx = clamp(px + dx / d * push, PLAYER_R + 6f, W - PLAYER_R - 6f);
+        float ny = clamp(py + dy / d * push, playerMinY(), playerMaxY());
+        px = nx;
+        py = ny;
+        targetX = nx;
+        targetY = ny;
+        boss.bounceFlash = 1f;
+        bossSys.recoil = Math.max(bossSys.recoil, 0.4f);
+    }
+
     void updatePickups(float dt) {
         float sdt = dt * slowFactor();
         float magScale = progress.magnetRadiusScale();
@@ -745,23 +987,24 @@ abstract class GameLoop extends GameSpawner {
             float dy = py - p.y;
             float d2 = dx * dx + dy * dy;
             float d = (float) Math.sqrt(Math.max(1f, d2));
-            float passiveRadius = 110f * magScale;
+            float passiveRadius = 135f * magScale;
             if (magnetTimer > 0f) {
-                // Медленно и плавно притягивает по всему экрану (звезды, хп, усиления)
-                float sp = 160f * magScale;
+                // Стремительно притягивает добычу со всего экрана к сфере игрока
+                float boost = 1f + 0.65f * (1f - Math.min(1f, d / 850f));
+                float sp = 540f * magScale * boost;
                 p.x += dx / d * sp * dt;
                 p.y += dy / d * sp * dt;
                 pulled = true;
-                if (rnd.nextFloat() < dt * 6f) {
-                    addParticle(p.x, p.y, (rnd.nextFloat() - 0.5f) * 40f,
-                            (rnd.nextFloat() - 0.5f) * 40f,
+                if (rnd.nextFloat() < dt * 8f) {
+                    addParticle(p.x, p.y, (rnd.nextFloat() - 0.5f) * 50f,
+                            (rnd.nextFloat() - 0.5f) * 50f,
                             0.25f + rnd.nextFloat() * 0.25f,
-                            2f + rnd.nextFloat() * 2f, C_MAGENTA, 0f);
+                            2.2f + rnd.nextFloat() * 2.2f, C_MAGENTA, 0f);
                 }
             } else if (d < passiveRadius) {
-                float sp = 130f * (1f - d / passiveRadius) * magScale;
+                float sp = 320f * (1f - d / passiveRadius * 0.55f) * magScale;
                 p.x += dx / d * sp * dt;
-                p.y += dy / d * sp * dt;
+                p.y += Math.max(p.vy * sdt, dy / d * sp * dt);
                 pulled = true;
             }
             if (!pulled) {
@@ -782,115 +1025,312 @@ abstract class GameLoop extends GameSpawner {
     }
 
     /** Multi-stage epic boss encounter with unique attack patterns, conduits, and essence harvesting. */
-    void updateBossMechanics(float dt) {
-        if (bossDeathPhase > 0) {
-            updateBossDeath(dt);
+    void updateBossMechanics(float realDt, float worldDt) {
+        if (bossSys.state == BossSystem.IDLE) {
+            return;
+        }
+        if (bossSys.state == BossSystem.DEATH) {
+            updateBossDeath(realDt);
+            return;
+        }
+        if (bossSys.state == BossSystem.REWARD) {
+            updateBossReward(realDt);
             return;
         }
 
-        Obs boss = null;
-        for (int i = 0; i < obstacles.size(); i++) {
-            if (obstacles.get(i).boss) {
-                boss = obstacles.get(i);
-                break;
-            }
-        }
+        Obs boss = findBossObs();
         if (boss == null) {
-            if (bossActive) {
-                cleanBossState();
+            cleanBossState();
+            return;
+        }
+
+        // Анимация запаздывающего урона полосы HP (Ghost Bar) и вспышки срыва
+        if (bossGhostDelay > 0f) {
+            bossGhostDelay -= realDt;
+        } else if (bossGhostHp > bossSys.hp) {
+            bossGhostHp = Math.max(bossSys.hp, bossGhostHp - realDt * 1.8f);
+        } else {
+            bossGhostHp = bossSys.hp;
+        }
+        bossBreakFlash = Math.max(0f, bossBreakFlash - realDt * 2.2f);
+        bossStrikeFlashTimer = Math.max(0f, bossStrikeFlashTimer - realDt);
+
+        // ENTER: титан входит на арену, урона и атак нет.
+        if (bossSys.state == BossSystem.ENTER) {
+            bossEnterTimer += realDt;
+            if (bossCardTimer > 0f) {
+                bossCardTimer -= realDt;
+            }
+            bossWobble = (float) Math.sin(time * 3f) * 4f;
+            if (boss.y >= bossStopY()) {
+                if (bossSys.stateTimer >= BossRules.ENTER_SECONDS - 0.05f) {
+                    shake = 22f;
+                    flash = 0.3f;
+                    playSound(sndPower, 1.35f);
+                }
+                bossSys.stateTimer -= realDt;
+                if (bossSys.stateTimer <= 0f) {
+                    bossSys.enterFight();
+                    spawnBossConduits();
+                }
             }
             return;
         }
 
-        float stopY = bossStopY();
-        if (boss.y < stopY) {
+        // BREAK: сегмент HP потерян, титан оглушён.
+        if (bossSys.state == BossSystem.BREAK) {
+            bossSys.stateTimer -= worldDt;
+            bossSys.stun = Math.max(0f, bossSys.stun - worldDt);
+            bossSys.recoil = Math.max(0f, bossSys.recoil - worldDt);
+            bossWobble = (float) Math.sin(time * 35f) * 14f;
+            boss.bounceFlash = Math.max(boss.bounceFlash, 0.6f);
+            if (bossSys.stateTimer <= 0f) {
+                bossSys.enterFight();
+                spawnBossConduits();
+            }
             return;
+        }
+
+        // FIGHT
+        bossSys.decayOverload(worldDt);
+        bossSys.recoil = Math.max(0f, bossSys.recoil - worldDt);
+        int overloadPct = Math.round(bossSys.overloadRatio() * 100f);
+        if (overloadPct != bossOverloadShown) {
+            bossOverloadShown = overloadPct;
+            bossOverloadText = overloadPct + "%";
         }
 
         // 1. Оглушение и покачивание босса
-        if (bossStunTimer > 0f) {
-            bossStunTimer -= dt;
+        if (bossSys.stun > 0f) {
+            bossSys.stun = Math.max(0f, bossSys.stun - worldDt);
             bossWobble = (float) Math.sin(time * 35f) * 14f;
             boss.bounceFlash = Math.max(boss.bounceFlash, 0.6f);
         } else {
             bossWobble = 0f;
-            if (bossDashTimer <= 0f) {
-                boss.x = clamp(boss.x + (float) Math.sin(time * 0.85f + boss.bossStage) * (110f + boss.bossStage * 15f) * dt,
-                        boss.r + 30f, W - boss.r - 30f);
+            boolean lockHorizontal = (bossSys.kind == BOSS_KIND_PRISM
+                    && bossSys.phase == BossSpec.PHASE_THREE
+                    && (bossLaserAimTimer > 0f || bossLaserFireTimer > 0f))
+                    || (bossSys.kind == BOSS_KIND_VORTEX && bossRingTelegraphTimer > 0f);
+            if (bossDashTimer <= 0f && !lockHorizontal) {
+                BossSpec spec = BossSpec.forKind(bossSys.kind);
+                float center = W * 0.5f;
+                float target = center + (float) Math.sin(time * spec.moveSpeed + bossSys.stage * 0.31f)
+                        * BossSpec.movement(spec.moveAmplitude, spec.moveSpeed, bossSys.phase);
+                boss.x += (target - boss.x) * Math.min(1f, worldDt * (1.8f + spec.moveSpeed));
+                boss.x = clamp(boss.x, boss.r + 30f, W - boss.r - 30f);
             }
+        }
+        if (boss.bounceFlash > 0f) {
+            boss.bounceFlash = Math.max(0f, boss.bounceFlash - worldDt * 2.6f);
         }
 
         // 2. Резонаторы перегрузки (Conduits)
-        conduitArcTimer = Math.max(0f, conduitArcTimer - dt);
-        boolean allConduitsDone = true;
+        conduitArcTimer = Math.max(0f, conduitArcTimer - worldDt);
+        bossRingTelegraphTimer = Math.max(0f, bossRingTelegraphTimer - worldDt);
+        bossGridTelegraphTimer = Math.max(0f, bossGridTelegraphTimer - worldDt);
+        // Телеграф закончился — превращаем его в настоящую атаку.
+        if (bossRingPending && bossRingTelegraphTimer <= 0f) {
+            bossRingPending = false;
+            spawnVortexRing(boss);
+        }
+        if (bossGridPending && bossGridTelegraphTimer <= 0f) {
+            bossGridPending = false;
+            bossGridFireTimer = 0.48f;
+            playSound(sndPower, 1.15f);
+            shake = 14f;
+        }
+        for (int i = bossTelegraphs.size() - 1; i >= 0; i--) {
+            BossTelegraph telegraph = bossTelegraphs.get(i);
+            telegraph.life -= worldDt;
+            if (telegraph.life <= 0f) {
+                bossTelegraphPool.add(bossTelegraphs.remove(i));
+            }
+        }
+        boolean respawnConduits = false;
         for (int i = 0; i < bossConduits.size(); i++) {
             BossConduit c = bossConduits.get(i);
-            c.pulse += dt * 3.5f;
-            c.appearAnim = Math.min(1f, c.appearAnim + dt * 3f);
-            if (!c.active) {
-                allConduitsDone = false;
-                if (dist2(px, py, c.x, c.y) <= (c.r + PLAYER_R) * (c.r + PLAYER_R)) {
-                    c.active = true;
-                    explode(c.x, c.y, 20, C_CYAN);
-                    playSound(sndCoin, 1.25f);
-                    buzz(18);
-                    float pts = award(250f * progress.conduitDamageScale());
-                    addScorePop(c.x, c.y - 35f, "+" + fmt((int) pts), C_CYAN);
+            c.pulse += worldDt * 3.5f;
+            c.appearAnim = Math.min(1f, c.appearAnim + worldDt * 3f);
+            if (c.active) {
+                continue;
+            }
+            // Узлы плавно дрейфуют по горизонтали, сохраняя безопасную дистанцию от краёв.
+            c.x += c.vx * worldDt;
+            float margin = c.r + 34f;
+            if (c.x < margin) {
+                c.x = margin;
+                c.vx = Math.abs(c.vx);
+            } else if (c.x > W - margin) {
+                c.x = W - margin;
+                c.vx = -Math.abs(c.vx);
+            }
+            c.life -= worldDt;
+            if (c.life <= 0f) {
+                // Узел не успели собрать — набор переспавнивается в безопасных точках.
+                respawnConduits = true;
+                continue;
+            }
+            if (dist2(px, py, c.x, c.y) <= (c.r + PLAYER_R) * (c.r + PLAYER_R)) {
+                c.active = true;
+                c.life = 0f;
+                if (!hintBossConduitShown) {
+                    hintBossConduitShown = true;
+                    prefs.edit().putBoolean("hint_boss_conduit", true).apply();
+                    toast(sBossHintConduit);
                 }
+                int chainBonusStep = 0;
+                if (c.index == bossConduitExpected) {
+                    chainBonusStep = c.index;
+                    bossConduitExpected++;
+                    while (bossConduitExpected < bossConduits.size()
+                            && bossConduits.get(bossConduitExpected).active) {
+                        bossConduitExpected++;
+                    }
+                } else if (c.index > bossConduitExpected) {
+                    while (bossConduitExpected < bossConduits.size()
+                            && bossConduits.get(bossConduitExpected).active) {
+                        bossConduitExpected++;
+                    }
+                }
+                conduitArcX = c.x;
+                conduitArcY = c.y;
+                conduitArcTimer = 0.45f;
+                boss.bounceFlash = 0.85f;
+                combo++;
+                if (combo > runMaxCombo) {
+                    runMaxCombo = combo;
+                }
+                if (countsPersistentProgress() && combo > progress.bestCombo) {
+                    progress.bestCombo = combo;
+                }
+                comboTimer = 2.2f + progress.comboExtraTime();
+                comboPop = 1f;
+                explode(c.x, c.y, 22, chainBonusStep > 0 ? C_GOLD : C_CYAN);
+                playSound(sndCoin, 1.25f + chainBonusStep * 0.14f);
+                buzz(18);
+                float chainMult = 1f + chainBonusStep * 0.35f;
+                float pts = award(250f * progress.conduitDamageScale() * chainMult);
+                String popTxt = chainBonusStep > 0
+                        ? String.format(sConduitChain, chainBonusStep + 1) + " +" + fmt((int) pts)
+                        : "+" + fmt((int) pts);
+                addScorePop(c.x, c.y - 35f, popTxt, chainBonusStep > 0 ? C_GOLD : C_CYAN);
+                float ovGain = BossRules.conduitOverload(progress.conduitDamageScale())
+                        + BossRules.conduitChainBonus(chainBonusStep);
+                bossSys.addOverload(ovGain);
             }
         }
+        if (respawnConduits && !bossSys.isOverloaded()) {
+            spawnBossConduits();
+        }
 
-        // Если все узлы замкнуты — наносим урон боссу!
-        if (allConduitsDone && !bossConduits.isEmpty() && bossStunTimer <= 0f) {
-            conduitArcTimer = 0.65f;
-            conduitArcX = bossConduits.get(bossConduits.size() - 1).x;
-            conduitArcY = bossConduits.get(bossConduits.size() - 1).y;
-            playSound(sndHit, 1.35f);
-            playSound(sndPower, 1.4f);
-            shake = 28f;
-            flash = 0.45f;
-            bossHp--;
-            bossStunTimer = 1.15f + progress.conduitStunBonus();
-            explode(boss.x, boss.y, 50, boss.color);
-            addScorePop(boss.x, boss.y + 40f, sBossConduitLinked, C_GOLD);
+        // 3. Перегрузка 100% → BREAK: сегмент HP, оглушение и очистка арены.
+        if (bossSys.isOverloaded()) {
+            triggerBossBreak(boss);
+            return;
+        }
 
-            if (bossHp <= 0) {
-                // Победа над боссом: переход к фазе разрушения и поглощения эссенции
-                bossDeathPhase = 1;
-                bossDeathTimer = 0f;
-                bossSlowMoTimer = 2.8f;
-                bossConduits.clear();
-                bossBullets.clear();
+        // 4. Атаки босса (если не оглушён и не в отдаче)
+        if (bossSys.stun <= 0f && bossSys.recoil <= 0f) {
+            updateBossAttacks(boss, worldDt);
+            if (state != ST_PLAY) {
                 return;
-            } else {
-                spawnBossConduits(bossHp);
             }
         }
 
-        // 3. Атаки босса (если не оглушен)
-        if (bossStunTimer <= 0f) {
-            updateBossAttacks(boss, dt);
-        }
+        // 5. Обновление снарядов босса
+        updateBossProjectiles(boss, worldDt);
+    }
 
-        // 4. Обновление снарядов босса
-        updateBossProjectiles(boss, dt);
+    /** Сегмент HP потерян: BREAK, очистка пуль и кондуитов. */
+    void triggerBossBreak(Obs boss) {
+        conduitArcX = boss.x;
+        conduitArcY = boss.y;
+        if (!bossConduits.isEmpty()) {
+            BossConduit last = bossConduits.get(bossConduits.size() - 1);
+            conduitArcX = last.x;
+            conduitArcY = last.y;
+        }
+        conduitArcTimer = 0.65f;
+        playSound(sndHit, 1.35f);
+        playSound(sndPower, 1.4f);
+        shake = 28f;
+        flash = 0.45f;
+        bossSys.hp--;
+        bossSys.phase = BossRules.phaseForHp(bossSys.hp, bossSys.maxHp);
+        if (countsPersistentProgress()) {
+            progress.bossPhasesBroken++;
+        }
+        bossBreakFlash = 1.0f;
+        bossGhostDelay = 0.55f;
+        bossOverloadShown = 0;
+        bossOverloadText = "0%";
+        // Сбиваем текущую атаку: после BREAK босс начинает паттерн заново.
+        bossLaserAimTimer = 0f;
+        bossLaserFireTimer = 0f;
+        bossLaserDual = false;
+        bossLaserAngle = 90f;
+        bossDashWarnTimer = 0f;
+        bossDashTimer = 0f;
+        bossDashLegsLeft = 0;
+        bossBarrierWarnTimer = 0f;
+        bossBarrierFireTimer = 0f;
+        bossRingTelegraphTimer = 0f;
+        bossRingPending = false;
+        bossGridTelegraphTimer = 0f;
+        bossGridFireTimer = 0f;
+        bossGridPending = false;
+        bossPullPulseTimer = 0f;
+        explode(boss.x, boss.y, 50, boss.color);
+        addScorePop(boss.x, boss.y + 40f, sBossConduitLinked, C_GOLD);
+        clearBossBullets();
+        clearBossConduits();
+
+        if (bossSys.hp <= 0) {
+            bossSys.beginDeath();
+            bossDeathTimer = 0f;
+            bossSlowMoTimer = 1.0f;
+        } else {
+            bossSys.beginBreak(BossRules.breakStun(progress.conduitStunBonus()));
+        }
     }
 
     void updateBossAttacks(Obs boss, float dt) {
-        switch (bossKind) {
-            case BOSS_KIND_PRISM: // Лазер + веер кристаллов
+        switch (bossSys.kind) {
+            case BOSS_KIND_PRISM: // Прицельный луч из кристалла / парные линзы / сканирующий свип
+                boolean prismPhaseTwo = bossSys.phase >= BossSpec.PHASE_TWO;
+                boolean prismPhaseThree = bossSys.phase == BossSpec.PHASE_THREE;
                 bossLaserY = boss.y + boss.r * 0.45f;
                 if (bossLaserFireTimer > 0f) {
                     bossLaserFireTimer -= dt;
-                    if (py > bossLaserY && Math.abs(px - bossLaserX) < (bossLaserWidth + PLAYER_R * 0.72f)) {
+                    if (prismPhaseThree) {
+                        // Луч 62°→118°: сканирующий орбитальный луч через зону игрока
+                        float sweep = 1f - clamp(bossLaserFireTimer / 0.85f, 0f, 1f);
+                        bossLaserAngle = 62f + sweep * 56f;
+                        if (bossLaserHitsPlayer(boss.x, bossLaserY, bossLaserAngle)) {
+                            hitLaser();
+                        }
+                    } else if (bossLaserDual) {
+                        if (py > bossLaserY && (Math.abs(px - bossLaserX) < bossLaserWidth + PLAYER_R * 0.72f
+                                || Math.abs(px - bossLaserX2) < bossLaserWidth + PLAYER_R * 0.72f)) {
+                            hitLaser();
+                        }
+                    } else if (bossLaserHitsPlayer(boss.x, bossLaserY, bossLaserAngle)) {
                         hitLaser();
                     }
                 } else if (bossLaserAimTimer > 0f) {
                     bossLaserAimTimer -= dt;
-                    bossLaserTargetX = px;
-                    bossLaserX += (bossLaserTargetX - bossLaserX) * Math.min(1f, dt * 5.5f);
+                    if (!prismPhaseThree && !bossLaserDual) {
+                        // Первую часть телеграфа прицел ведёт игрока, последние 0.34 с фиксируется для честного рывка.
+                        if (bossLaserAimTimer > 0.34f) {
+                            bossLaserTargetX = px;
+                            bossLaserTargetY = py;
+                        }
+                        float aimAngle = (float) Math.toDegrees(
+                                Math.atan2(Math.max(80f, bossLaserTargetY - bossLaserY), bossLaserTargetX - boss.x));
+                        bossLaserAngle = clamp(aimAngle, 52f, 128f);
+                    }
                     if (bossLaserAimTimer <= 0f) {
-                        bossLaserFireTimer = 0.48f;
+                        bossLaserFireTimer = prismPhaseThree ? 0.85f : 0.48f;
                         playSound(sndPower, 1.6f);
                         shake = 20f;
                     }
@@ -898,15 +1338,19 @@ abstract class GameLoop extends GameSpawner {
 
                 boss.bossShotTimer -= dt;
                 if (boss.bossShotTimer <= 0f) {
-                    int numShards = (bossHp <= 1) ? 6 : 5;
-                    float spread = 70f;
+                    int numShards = BossSpec.shardCount(bossSys.phase);
+                    float spread = prismPhaseThree ? 110f : (prismPhaseTwo ? 90f : 70f);
                     float startAngle = -spread / 2f;
                     float step = spread / (numShards - 1);
-                    float spd = 320f + boss.bossStage * 25f;
+                    float spd = BossRules.effectiveBulletSpeedForStage(
+                            boss.bossStage, mode, bossSys.eliteTier);
 
                     for (int s = 0; s < numShards; s++) {
+                        BossBullet b = obtainBossBullet();
+                        if (b == null) {
+                            break;
+                        }
                         float angle = (float) Math.toRadians(90f + startAngle + s * step);
-                        BossBullet b = new BossBullet();
                         b.x = boss.x;
                         b.y = boss.y + boss.r * 0.7f;
                         b.vx = (float) Math.cos(angle) * spd;
@@ -914,119 +1358,528 @@ abstract class GameLoop extends GameSpawner {
                         b.r = 16f;
                         b.color = boss.color;
                         b.kind = (s == numShards / 2) ? BULLET_REFLECTABLE : BULLET_NORMAL;
+                        b.split = prismPhaseThree && b.kind == BULLET_NORMAL;
+                        b.splitTimer = 0.65f + s * 0.04f;
                         if (b.kind == BULLET_REFLECTABLE) {
                             b.r = 24f;
                             b.color = C_GOLD;
                         }
-                        bossBullets.add(b);
+                        addBossBullet(b);
                     }
-                    boss.bossShotTimer = (bossHp <= 1) ? 1.7f : 2.3f;
+                    boss.bossShotTimer = BossSpec.attackInterval(2.3f, bossSys.phase);
                     if (bossLaserAimTimer <= 0f && bossLaserFireTimer <= 0f) {
-                        bossLaserAimTimer = 1.1f;
-                        bossLaserX = px;
+                        bossLaserAimTimer = Math.max(0.55f, BossRules.telegraphForStage(boss.bossStage));
+                        bossLaserDual = prismPhaseTwo && !prismPhaseThree;
+                        if (prismPhaseThree) {
+                            bossLaserX = boss.x;
+                            bossLaserAngle = 62f;
+                        } else if (bossLaserDual) {
+                            bossLaserAngle = 90f;
+                            bossLaserX = clamp(px - 105f, boss.r + 30f, W - boss.r - 30f);
+                            bossLaserX2 = clamp(px + 105f, boss.r + 30f, W - boss.r - 30f);
+                        } else {
+                            bossLaserTargetX = px;
+                            bossLaserTargetY = py;
+                            bossLaserAngle = clamp((float) Math.toDegrees(
+                                    Math.atan2(Math.max(80f, bossLaserTargetY - bossLaserY), bossLaserTargetX - boss.x)),
+                                    52f, 128f);
+                        }
                     }
                 }
                 break;
 
-            case BOSS_KIND_VORTEX: // Спирали + притяжение
+            case BOSS_KIND_VORTEX: // Спирали + притяжение + отражаемые ядра + кольцо с разрывами
+                boolean vortexPhaseTwo = bossSys.phase >= BossSpec.PHASE_TWO;
+                boolean vortexPhaseThree = bossSys.phase == BossSpec.PHASE_THREE;
+
                 bossSpiralTimer -= dt;
                 if (bossSpiralTimer <= 0f) {
-                    bossSpiralTimer = (bossHp <= 1) ? 0.16f : 0.22f;
-                    bossSpiralAngle += 24f;
-                    for (int arm = 0; arm < 2; arm++) {
-                        float rad = (float) Math.toRadians(bossSpiralAngle + arm * 180f);
-                        BossBullet b = new BossBullet();
+                    bossSpiralTimer = vortexPhaseThree ? 0.14f : (vortexPhaseTwo ? 0.18f : 0.22f);
+                    bossSpiralAngle += vortexPhaseThree ? 30f : 24f;
+                    int arms = BossSpec.spiralArms(bossSys.phase);
+                    for (int arm = 0; arm < arms; arm++) {
+                        BossBullet b = obtainBossBullet();
+                        if (b == null) {
+                            break;
+                        }
+                        float rad = (float) Math.toRadians(bossSpiralAngle + arm * (360f / arms));
                         b.x = boss.x;
                         b.y = boss.y + boss.r * 0.5f;
-                        float spd = 260f + boss.bossStage * 18f;
+                        float spd = BossRules.effectiveBulletSpeedForStage(
+                                boss.bossStage, mode, bossSys.eliteTier);
                         b.vx = (float) Math.cos(rad) * spd;
                         b.vy = Math.max(120f, (float) Math.sin(rad) * spd + 160f);
                         b.r = 14f;
                         b.color = (arm == 0) ? C_MAGENTA : C_VIOLET;
                         b.kind = BULLET_SPIRAL;
-                        bossBullets.add(b);
+                        addBossBullet(b);
+                    }
+                }
+
+                // Импульс «притянуло—отпустило» и отражаемое ядро (золотое ядро доступно с 1-й фазы!).
+                bossPullPulseTimer = Math.max(0f, bossPullPulseTimer - dt);
+                bossCoreTimer -= dt;
+                if (bossCoreTimer <= 0f) {
+                    bossCoreTimer = vortexPhaseTwo ? 4.4f : 5.4f;
+                    if (vortexPhaseTwo) {
+                        bossPullPulseTimer = 0.65f;
+                    }
+                    spawnVortexCore(boss);
+                }
+
+                // Кольцо с двумя безопасными разрывами (фаза 3).
+                if (vortexPhaseThree) {
+                    bossRingCooldown -= dt;
+                    if (bossRingCooldown <= 0f && bossRingTelegraphTimer <= 0f && !bossRingPending) {
+                        bossRingCooldown = 4.6f;
+                        bossRingPending = true;
+                        bossRingTelegraphTimer = 0.85f;
+                        queueBossTelegraph(BossTelegraph.RING, boss.x, boss.y, 260f, 0.85f);
+                        playSound(sndPower, 1.1f);
                     }
                 }
                 break;
 
-            case BOSS_KIND_STRIKER: // Тараны + дуговые лезвия
+            case BOSS_KIND_STRIKER: // Тараны с ударом о дно арены, сменные световые барьеры, ударная волна
+                boolean strikerPhaseTwo = bossSys.phase >= BossSpec.PHASE_TWO;
+                boolean strikerPhaseThree = bossSys.phase == BossSpec.PHASE_THREE;
+
+                updateStrikerBarriers(dt);
+
                 if (bossDashTimer > 0f) {
                     bossDashTimer -= dt;
                     boss.x = bossDashX;
-                    float dashProgress = 1f - bossDashTimer / 0.65f;
-                    if (dashProgress < 0.5f) {
-                        boss.y = bossDashStartY + (bossDashTargetY - bossDashStartY) * (dashProgress * 2f);
+                    float dashProgress = 1f - clamp(bossDashTimer / 0.72f, 0f, 1f);
+                    if (dashProgress < 0.45f) {
+                        float t = dashProgress / 0.45f;
+                        boss.y = bossDashStartY + (bossDashTargetY - bossDashStartY) * (t * t);
                     } else {
-                        boss.y = bossDashTargetY - (bossDashTargetY - bossDashStartY) * ((dashProgress - 0.5f) * 2f);
+                        if (!bossDashImpacted) {
+                            bossDashImpacted = true;
+                            boss.y = bossDashTargetY;
+                            bossStrikeFlashTimer = 0.45f;
+                            bossStrikeX = boss.x;
+                            bossStrikeY = boss.y;
+                            shake = Math.max(shake, 28f);
+                            playSound(sndHit, 1.55f);
+                            buzz(38);
+                            explode(boss.x, boss.y, 26, C_GOLD);
+                            if (strikerPhaseThree) {
+                                spawnStrikerShockwave(boss);
+                            }
+                        }
+                        float t = (dashProgress - 0.45f) / 0.55f;
+                        float ease = 1f - (1f - t) * (1f - t);
+                        boss.y = bossDashTargetY - (bossDashTargetY - bossDashStartY) * ease;
                     }
                     if (dist2(boss.x, boss.y, px, py) < (boss.r + PLAYER_R) * (boss.r + PLAYER_R)) {
-                        hit(boss);
+                        hitBossBody(boss);
+                    }
+                    if (bossDashTimer <= 0f) {
+                        boss.y = bossDashStartY;
+                        if (bossDashLegsLeft > 0) {
+                            // Двойной рывок: полноценный второй телеграф и атака на позицию игрока.
+                            bossDashLegsLeft--;
+                            bossDashWarnTimer = 0.48f;
+                            bossDashX = clamp(px, boss.r + 40f, W - boss.r - 40f);
+                            queueBossTelegraph(BossTelegraph.DASH, bossDashX, bossStopY(), 140f,
+                                    bossDashWarnTimer);
+                            playSound(sndHit, 1.15f);
+                        }
                     }
                 } else if (bossDashWarnTimer > 0f) {
                     bossDashWarnTimer -= dt;
                     if (bossDashWarnTimer <= 0f) {
-                        bossDashTimer = 0.65f;
+                        bossDashTimer = 0.72f;
+                        bossDashImpacted = false;
                         boss.x = bossDashX;
                         bossDashStartY = boss.y;
-                        bossDashTargetY = groundY() - 40f;
+                        bossDashTargetY = groundY() - 55f;
                         playSound(sndHit, 1.4f);
-                        shake = 26f;
+                        shake = 22f;
                     }
                 } else {
                     boss.bossShotTimer -= dt;
                     if (boss.bossShotTimer <= 0f) {
-                        bossDashWarnTimer = 0.9f;
-                        bossDashX = px;
-                        boss.bossShotTimer = 3.2f;
+                        bossDashWarnTimer = Math.max(0.50f, BossRules.telegraphForStage(boss.bossStage));
+                        bossDashX = clamp(px, boss.r + 40f, W - boss.r - 40f);
+                        bossDashLegsLeft = strikerPhaseTwo ? 1 : 0;
+                        queueBossTelegraph(BossTelegraph.DASH, bossDashX, bossStopY(), 140f,
+                                bossDashWarnTimer);
+                        boss.bossShotTimer = 3.1f;
 
-                        for (int side = -1; side <= 1; side += 2) {
-                            BossBullet b = new BossBullet();
+                        int bladeCount = strikerPhaseThree ? 4 : 2;
+                        for (int blade = 0; blade < bladeCount; blade++) {
+                            BossBullet b = obtainBossBullet();
+                            if (b == null) {
+                                break;
+                            }
                             b.x = boss.x;
                             b.y = boss.y + boss.r * 0.6f;
-                            b.vx = side * 280f;
-                            b.vy = 260f;
-                            b.r = 20f;
-                            b.color = C_ORANGE;
+                            float side = blade % 2 == 0 ? -1f : 1f;
+                            b.vx = side * (280f + (bladeCount > 2 ? 70f : 0f));
+                            b.vy = 260f + (bladeCount > 2 ? (blade / 2) * 80f : 0f);
+                            b.r = 22f;
+                            b.color = C_GOLD;
                             b.kind = BULLET_REFLECTABLE;
-                            bossBullets.add(b);
+                            addBossBullet(b);
                         }
                     }
                 }
                 break;
 
-            case BOSS_KIND_NEXUS: // Комбинированный бой
+            case BOSS_KIND_NEXUS: // Турели, сменная решётка, радиальный залп, мины
             default:
+                boolean nexusPhaseTwo = bossSys.phase >= BossSpec.PHASE_TWO;
+                boolean nexusPhaseThree = bossSys.phase == BossSpec.PHASE_THREE;
+
+                // Две орбитальные турели стреляют по игроку.
+                bossTurretTimer -= dt;
+                bossTurretAngle += dt * 65f;
+                if (bossTurretTimer <= 0f) {
+                    bossTurretTimer = nexusPhaseThree ? 0.95f : 1.35f;
+                    spawnNexusTurretShots(boss);
+                }
+
+                // Сменная лазерная решётка: чередуются две схемы каналов, чтобы игрок не стоял на месте.
+                if (nexusPhaseTwo) {
+                    bossGridFireTimer = Math.max(0f, bossGridFireTimer - dt);
+                    if (bossGridFireTimer > 0f && bossGridFireHitsPlayer()) {
+                        hitLaser();
+                    }
+                    bossGridCooldown -= dt;
+                    if (bossGridCooldown <= 0f && bossGridTelegraphTimer <= 0f
+                            && bossGridFireTimer <= 0f && !bossGridPending) {
+                        bossGridAlt = !bossGridAlt;
+                        bossGridCooldown = 4.6f;
+                        bossGridPending = true;
+                        bossGridTelegraphTimer = 0.75f;
+                        queueBossTelegraph(BossTelegraph.GRID, boss.x, bossStopY(),
+                                bossGridColumnHalf(), 0.75f);
+                        playSound(sndPower, 1.05f);
+                    }
+                }
+
+                // Медленные мины (фаза 3).
+                if (nexusPhaseThree) {
+                    bossMineTimer -= dt;
+                    if (bossMineTimer <= 0f) {
+                        bossMineTimer = 3.4f;
+                        spawnNexusMine(boss);
+                    }
+                }
+
                 boss.bossShotTimer -= dt;
                 if (boss.bossShotTimer <= 0f) {
-                    for (int s = -2; s <= 2; s++) {
-                        BossBullet b = new BossBullet();
+                    int columns = bossSys.phase == BossSpec.PHASE_ONE ? 5 : 3;
+                    int half = columns / 2;
+                    for (int s = -half; s <= half; s++) {
+                        BossBullet b = obtainBossBullet();
+                        if (b == null) {
+                            break;
+                        }
                         b.x = boss.x + s * 30f;
                         b.y = boss.y + boss.r * 0.7f;
                         b.vx = s * 65f;
-                        b.vy = 320f + boss.bossStage * 30f;
+                        b.vy = BossRules.effectiveBulletSpeedForStage(
+                                boss.bossStage, mode, bossSys.eliteTier);
                         b.r = 17f;
                         b.color = boss.color;
                         b.kind = (s == 0) ? BULLET_REFLECTABLE : BULLET_NORMAL;
+                        b.split = false;
                         if (b.kind == BULLET_REFLECTABLE) {
                             b.r = 24f;
                             b.color = C_GOLD;
                         }
-                        bossBullets.add(b);
+                        addBossBullet(b);
                     }
-                    boss.bossShotTimer = 1.8f;
+                    if (nexusPhaseTwo) {
+                        for (int s = 0; s < 12; s++) {
+                            BossBullet b = obtainBossBullet();
+                            if (b == null) break;
+                            float angle = (float) Math.toRadians(s * 30f + bossSpiralAngle);
+                            b.x = boss.x;
+                            b.y = boss.y + boss.r * 0.5f;
+                            float spd = BossRules.effectiveBulletSpeedForStage(
+                                    boss.bossStage, mode, bossSys.eliteTier) * 0.72f;
+                            b.vx = (float) Math.cos(angle) * spd;
+                            b.vy = (float) Math.sin(angle) * spd;
+                            b.kind = s == 0 ? BULLET_REFLECTABLE : BULLET_NORMAL;
+                            b.r = b.kind == BULLET_REFLECTABLE ? 24f : 13f;
+                            b.color = b.kind == BULLET_REFLECTABLE ? C_GOLD : boss.color;
+                            b.split = false;
+                            addBossBullet(b);
+                        }
+                    }
+                    bossSpiralAngle += 17f;
+                    boss.bossShotTimer = BossSpec.attackInterval(1.8f, bossSys.phase);
                 }
                 break;
         }
     }
 
+    // ---------------------------------------------------------------------
+    // Паттерны титанов: снаряды, кольца, решётка, барьеры и мины
+    // ---------------------------------------------------------------------
+
+    /** Попадает ли луч из точки (ox, oy) под углом angleDeg в игрока. */
+    boolean bossLaserHitsPlayer(float ox, float oy, float angleDeg) {
+        double rad = Math.toRadians(angleDeg);
+        float dx = (float) Math.cos(rad);
+        float dy = (float) Math.sin(rad);
+        float rx = px - ox;
+        float ry = py - oy;
+        float along = rx * dx + ry * dy;
+        if (along < 0f) {
+            return false;
+        }
+        float perp = Math.abs(rx * dy - ry * dx);
+        return perp <= bossLaserWidth + PLAYER_R * 0.72f;
+    }
+
+    /** Кольцо Vortex: 32 пули и два честных разрыва, в которых можно переждать. */
+    void spawnVortexRing(Obs boss) {
+        final int count = 32;
+        final float gapHalf = 0.30f;
+        // Разрывы снизу и сверху: строго симметричны и совпадают с мятным телеграфом.
+        final float gapA = (float) (Math.PI * 0.5);
+        final float gapB = (float) (Math.PI * 1.5);
+        float spd = BossRules.effectiveBulletSpeedForStage(
+                boss.bossStage, mode, bossSys.eliteTier) * 0.92f;
+        for (int i = 0; i < count; i++) {
+            float a = (float) (i * Math.PI * 2.0 / count);
+            if (angleDistance(a, gapA) < gapHalf || angleDistance(a, gapB) < gapHalf) {
+                continue;
+            }
+            BossBullet b = obtainBossBullet();
+            if (b == null) {
+                break;
+            }
+            b.x = boss.x;
+            b.y = boss.y + boss.r * 0.4f;
+            b.vx = (float) Math.cos(a) * spd;
+            b.vy = (float) Math.sin(a) * spd;
+            b.r = 15f;
+            b.color = C_MAGENTA;
+            b.kind = BULLET_NORMAL;
+            b.split = false;
+            addBossBullet(b);
+        }
+        explode(boss.x, boss.y, 24, C_MAGENTA);
+        shake = 16f;
+    }
+
+    float angleDistance(float a, float b) {
+        float d = Math.abs(a - b) % (float) (Math.PI * 2);
+        return Math.min(d, (float) (Math.PI * 2) - d);
+    }
+
+    /** Золотое ядро Vortex: медленно идёт к игроку, его можно отразить. */
+    void spawnVortexCore(Obs boss) {
+        BossBullet b = obtainBossBullet();
+        if (b == null) {
+            return;
+        }
+        float dx = px - boss.x;
+        float dy = py - boss.y;
+        float d = Math.max(1f, (float) Math.sqrt(dx * dx + dy * dy));
+        float spd = 190f * BossRules.modeBulletScale(mode);
+        b.x = boss.x;
+        b.y = boss.y + boss.r * 0.7f;
+        b.vx = dx / d * spd;
+        b.vy = dy / d * spd;
+        b.r = 26f;
+        b.color = C_GOLD;
+        b.kind = BULLET_REFLECTABLE;
+        b.split = false;
+        addBossBullet(b);
+        playSound(sndPower, 0.9f);
+    }
+
+    /** Барьеры Striker: чередуют ширину коридора, предупреждение 0.6 с, затем 0.9 с урона. */
+    void updateStrikerBarriers(float dt) {
+        if (bossSys.phase < BossSpec.PHASE_TWO) {
+            return;
+        }
+        if (bossBarrierFireTimer > 0f) {
+            bossBarrierFireTimer = Math.max(0f, bossBarrierFireTimer - dt);
+            if (bossBarrierHitsPlayer(bossBarrierX1) || bossBarrierHitsPlayer(bossBarrierX2)) {
+                hitLaser();
+            }
+        } else if (bossBarrierWarnTimer > 0f) {
+            bossBarrierWarnTimer -= dt;
+            if (bossBarrierWarnTimer <= 0f) {
+                bossBarrierFireTimer = 0.9f;
+                playSound(sndPower, 1.25f);
+                shake = 16f;
+            }
+        } else {
+            bossBarrierCooldown -= dt;
+            if (bossBarrierCooldown <= 0f) {
+                bossBarrierAlt = !bossBarrierAlt;
+                bossBarrierCooldown = 5.0f;
+                bossBarrierWarnTimer = 0.60f;
+                bossBarrierX1 = W * (bossBarrierAlt ? 0.22f : 0.37f);
+                bossBarrierX2 = W * (bossBarrierAlt ? 0.78f : 0.63f);
+            }
+        }
+    }
+
+    boolean bossBarrierHitsPlayer(float barrierX) {
+        return Math.abs(px - barrierX) <= bossBarrierHalf() + PLAYER_R * 0.75f
+                && py > bossStopY() - 40f;
+    }
+
+    /** Ударная волна Striker: радиальное кольцо от точки приземления. */
+    void spawnStrikerShockwave(Obs boss) {
+        final int count = 18;
+        float spd = BossRules.effectiveBulletSpeedForStage(
+                boss.bossStage, mode, bossSys.eliteTier) * 0.85f;
+        float cx = boss.x;
+        float cy = boss.y - boss.r * 0.15f;
+        for (int i = 0; i < count; i++) {
+            float angle = (float) Math.toRadians(i * 20f);
+            BossBullet b = obtainBossBullet();
+            if (b == null) {
+                break;
+            }
+            b.x = cx;
+            b.y = cy;
+            b.vx = (float) Math.cos(angle) * spd;
+            b.vy = (float) Math.sin(angle) * spd;
+            b.r = 13f;
+            b.color = C_GOLD;
+            b.kind = BULLET_NORMAL;
+            b.split = false;
+            addBossBullet(b);
+        }
+        explode(cx, cy, 24, C_GOLD);
+    }
+
+    /** Две турели Nexus стреляют по игроку из орбиты вокруг тела. */
+    void spawnNexusTurretShots(Obs boss) {
+        float spd = BossRules.effectiveBulletSpeedForStage(
+                boss.bossStage, mode, bossSys.eliteTier) * 0.9f;
+        for (int turret = 0; turret < 2; turret++) {
+            float a = (float) Math.toRadians(bossTurretAngle + turret * 180f);
+            float ox = boss.x + (float) Math.cos(a) * boss.r * 1.35f;
+            float oy = boss.y + (float) Math.sin(a) * boss.r * 0.95f;
+            float dx = px - ox;
+            float dy = py - oy;
+            float d = Math.max(1f, (float) Math.sqrt(dx * dx + dy * dy));
+            BossBullet b = obtainBossBullet();
+            if (b == null) {
+                break;
+            }
+            b.x = ox;
+            b.y = oy;
+            b.vx = dx / d * spd;
+            b.vy = dy / d * spd;
+            b.r = 12f;
+            b.color = C_VIOLET;
+            b.kind = BULLET_NORMAL;
+            b.split = false;
+            addBossBullet(b);
+        }
+    }
+
+    /** Медленная мина Nexus: дрейфует вниз и взрывается веером. */
+    void spawnNexusMine(Obs boss) {
+        BossBullet b = obtainBossBullet();
+        if (b == null) {
+            return;
+        }
+        b.x = clamp(boss.x + (rnd.nextFloat() - 0.5f) * W * 0.55f,
+                PLAYER_R + 30f, W - PLAYER_R - 30f);
+        b.y = boss.y + boss.r * 0.6f;
+        b.vx = 0f;
+        b.vy = 70f;
+        b.r = 19f;
+        b.color = C_VIOLET;
+        b.kind = BULLET_MINE;
+        b.split = false;
+        addBossBullet(b);
+    }
+
+    void spawnMineBurst(float x, float y) {
+        final int count = 8;
+        float spd = 240f * BossRules.modeBulletScale(mode);
+        for (int i = 0; i < count; i++) {
+            float a = (float) Math.toRadians(i * 45f);
+            BossBullet b = obtainBossBullet();
+            if (b == null) {
+                break;
+            }
+            b.x = x;
+            b.y = y;
+            b.vx = (float) Math.cos(a) * spd;
+            b.vy = (float) Math.sin(a) * spd;
+            b.r = 11f;
+            b.color = C_VIOLET;
+            b.kind = BULLET_NORMAL;
+            b.split = false;
+            addBossBullet(b);
+        }
+        explode(x, y, 18, C_VIOLET);
+        addParticle(x, y, 0f, 0f, 0.30f, 150f, C_VIOLET, 0f, 4);
+        playSound(sndHit, 0.85f);
+    }
+
+    /** Prism фаза 3: осколок раскалывается на два под углом. */
+    void spawnSplitShards(float x, float y, float vx, float vy, float r, int color) {
+        float speed = (float) Math.sqrt(vx * vx + vy * vy) * 0.85f;
+        float baseAngle = (float) Math.atan2(vy, vx);
+        for (int side = -1; side <= 1; side += 2) {
+            BossBullet b = obtainBossBullet();
+            if (b == null) {
+                break;
+            }
+            float a = baseAngle + side * 0.42f;
+            b.x = x;
+            b.y = y;
+            b.vx = (float) Math.cos(a) * speed;
+            b.vy = (float) Math.sin(a) * speed;
+            b.r = Math.max(10f, r * 0.66f);
+            b.color = color;
+            b.kind = BULLET_NORMAL;
+            b.split = false;
+            addBossBullet(b);
+        }
+        explode(x, y, 12, color);
+        playSound(sndCoin, 1.8f);
+    }
+
+    /** Попадает ли игрок в одну из колонок сменной решётки Nexus. */
+    boolean bossGridFireHitsPlayer() {
+        if (py < bossStopY() - 40f) {
+            return false;
+        }
+        float half = bossGridColumnHalf() + PLAYER_R * 0.72f;
+        int cols = bossGridColumnCount();
+        for (int i = 0; i < cols; i++) {
+            if (Math.abs(px - bossGridColumnX(i)) <= half) {
+                return true;
+            }
+        }
+        return false;
+    }
+
     void updateBossProjectiles(Obs boss, float dt) {
+        if (state != ST_PLAY) {
+            return;
+        }
         for (int i = bossBullets.size() - 1; i >= 0; i--) {
+            // Урон может очистить список (Game Over) прямо посреди кадра.
+            if (i >= bossBullets.size()) {
+                continue;
+            }
             BossBullet b = bossBullets.get(i);
+            b.timer += dt;
             if (b.reflected) {
                 if (boss == null) {
                     b.y -= 800f * dt;
                     if (b.y < -120f) {
-                        bossBullets.remove(i);
+                        removeBossBullet(i);
                     }
                     continue;
                 }
@@ -1042,33 +1895,94 @@ abstract class GameLoop extends GameSpawner {
                 b.y += b.vy * dt;
 
                 if (dist2(b.x, b.y, boss.x, boss.y) <= (boss.r + b.r) * (boss.r + b.r)) {
-                    bossBullets.remove(i);
-                    bossStunTimer = Math.max(bossStunTimer, 0.8f);
+                    removeBossBullet(i);
+                    if (countsPersistentProgress()) {
+                        progress.bossReflects++;
+                    }
+                    bossSys.stun = Math.max(bossSys.stun, 0.5f);
+                    bossSys.addOverload(BossRules.reflectOverload());
                     explode(boss.x, boss.y, 28, C_MINT);
                     playSound(sndHit, 1.2f);
                     addScorePop(boss.x, boss.y + 45f, sBossReflect + " +500", C_MINT);
                     award(500f);
                     shake = 22f;
+                    if (bossSys.isOverloaded()) {
+                        triggerBossBreak(boss);
+                        return;
+                    }
                     continue;
                 }
             } else {
-                b.x += b.vx * dt;
-                b.y += b.vy * dt;
-
-                if (b.x < b.r || b.x > W - b.r) {
-                    b.vx = -b.vx;
-                    b.x = clamp(b.x, b.r, W - b.r);
+                // Prism фаза 3: осколок живёт недолго и раскалывается надвое.
+                if (b.split) {
+                    b.splitTimer -= dt;
+                    if (b.splitTimer <= 0f) {
+                        float sx = b.x;
+                        float sy = b.y;
+                        float svx = b.vx;
+                        float svy = b.vy;
+                        float sr = b.r;
+                        int sc = b.color;
+                        removeBossBullet(i);
+                        spawnSplitShards(sx, sy, svx, svy, sr, sc);
+                        continue;
+                    }
                 }
 
-                // Close Dodge для отражения нестабильных ядер
-                if (b.kind == BULLET_REFLECTABLE && !b.reflected && invuln <= 0f) {
+                if (b.kind == BULLET_MINE) {
+                    // Мина Nexus: медленно дрейфует и взрывается рядом с игроком.
+                    b.vx *= Math.max(0f, 1f - dt * 1.6f);
+                    b.vy = 70f;
+                    b.x += b.vx * dt;
+                    b.y += b.vy * dt;
+                    float mdx = px - b.x;
+                    float mdy = py - b.y;
+                    float md2 = mdx * mdx + mdy * mdy;
+                    if (b.timer > 0.55f
+                            && (md2 < 150f * 150f || b.y > worldH - 70f || b.timer > 6f)) {
+                        float mx = b.x;
+                        float my = b.y;
+                        removeBossBullet(i);
+                        spawnMineBurst(mx, my);
+                        continue;
+                    }
+                } else {
+                    b.x += b.vx * dt;
+                    b.y += b.vy * dt;
+
+                    if (b.x < b.r || b.x > W - b.r) {
+                        b.vx = -b.vx;
+                        b.x = clamp(b.x, b.r, W - b.r);
+                    }
+                }
+
+                // Close Dodge для отражения нестабильных ядер (работает и в Фазе)
+                if (b.kind == BULLET_REFLECTABLE && !b.reflected && (invuln <= 0f || phaseTimer > 0f)) {
                     float d2 = dist2(b.x, b.y, px, py);
-                    float hitDist = b.r + PLAYER_R;
-                    float reflectDist = hitDist + 65f;
+                    float hitDist = (b.r + PLAYER_R) * 0.76f;
+                    float reflectDist = b.r + PLAYER_R + 82f;
                     if (d2 > hitDist * hitDist && d2 <= reflectDist * reflectDist) {
                         b.reflected = true;
                         b.color = C_MINT;
-                        b.vy = -600f;
+                        b.vy = -700f;
+                        b.split = false;
+                        if (!hintBossReflectShown) {
+                            hintBossReflectShown = true;
+                            prefs.edit().putBoolean("hint_boss_reflect", true).apply();
+                            toast(sBossHintReflect);
+                        }
+                        combo++;
+                        if (combo > runMaxCombo) {
+                            runMaxCombo = combo;
+                        }
+                        if (countsPersistentProgress() && combo > progress.bestCombo) {
+                            progress.bestCombo = combo;
+                        }
+                        comboTimer = 2.2f + progress.comboExtraTime();
+                        comboPop = 1f;
+                        closeMult = Math.min(CLOSE_MULT_CAP, closeMult + progress.closeMultiplierStep());
+                        hitStop = Math.max(hitStop, 0.03f);
+                        explode(b.x, b.y, 14, C_MINT);
                         playSound(sndPower, 1.4f);
                         addScorePop(px, py - 35f, sBossReflect, C_MINT);
                         bumpMultiplier();
@@ -1076,28 +1990,58 @@ abstract class GameLoop extends GameSpawner {
                     }
                 }
 
-                if (invuln <= 0f && dist2(b.x, b.y, px, py) < (b.r + PLAYER_R) * (b.r + PLAYER_R)) {
-                    bossBullets.remove(i);
+                float hitR = b.kind == BULLET_REFLECTABLE
+                        ? (b.r + PLAYER_R) * 0.76f
+                        : b.r * 0.85f + PLAYER_R * 0.82f;
+                float d2 = dist2(b.x, b.y, px, py);
+                if (invuln <= 0f && phaseTimer <= 0f && d2 < hitR * hitR) {
                     hitBossBullet(b);
+                    if (i < bossBullets.size() && bossBullets.get(i) == b) {
+                        removeBossBullet(i);
+                    }
                     continue;
+                }
+
+                // Грейз (близкий пролёт) от обычных пуль босса продлевает комбо и даёт очки
+                if (b.kind != BULLET_REFLECTABLE && !b.grazed && (phaseTimer > 0f || invuln <= 0f)) {
+                    float grazeR = b.r + PLAYER_R + 46f;
+                    if (d2 <= grazeR * grazeR) {
+                        b.grazed = true;
+                        combo++;
+                        if (combo > runMaxCombo) {
+                            runMaxCombo = combo;
+                        }
+                        if (countsPersistentProgress() && combo > progress.bestCombo) {
+                            progress.bestCombo = combo;
+                        }
+                        comboTimer = 2.2f + progress.comboExtraTime();
+                        comboPop = 1f;
+                        closeMult = Math.min(CLOSE_MULT_CAP, closeMult + progress.closeMultiplierStep() * 0.5f);
+                        float grazePts = award(25f);
+                        addScorePop(b.x, b.y - 24f, "+" + fmt((int) grazePts), C_GOLD);
+                        for (int gk = 0; gk < 2; gk++) {
+                            addParticle(b.x, b.y, (rnd.nextFloat() - 0.5f) * 140f,
+                                    (rnd.nextFloat() - 0.5f) * 140f, 0.25f, 3f, C_GOLD, 0f, 0);
+                        }
+                    }
                 }
             }
 
             if (b.y - b.r > worldH + 60f || b.y + b.r < -120f) {
-                bossBullets.remove(i);
+                removeBossBullet(i);
             }
         }
     }
 
-    void updateBossDeath(float dt) {
-        bossSlowMoTimer = Math.max(0f, bossSlowMoTimer - dt);
-        bossDeathTimer += dt;
+    void updateBossDeath(float realDt) {
+        bossSlowMoTimer = Math.max(0f, bossSlowMoTimer - realDt);
+        bossDeathTimer += realDt;
 
-        // Фаза 1: Разрушение босса
-        if (bossDeathPhase == 1) {
+        // Фаза 1: короткая заморозка и разрушение босса.
+        if (bossSys.deathSubPhase == 1) {
             bossWobble = (float) Math.sin(time * 45f) * 18f;
-            if (bossDeathTimer >= 0.75f) {
-                bossDeathPhase = 2;
+            if (bossDeathTimer >= BossRules.DEATH_FREEZE_SECONDS) {
+                bossSys.deathSubPhase = 2;
                 bossDeathTimer = 0f;
                 for (int i = obstacles.size() - 1; i >= 0; i--) {
                     Obs o = obstacles.get(i);
@@ -1109,20 +2053,22 @@ abstract class GameLoop extends GameSpawner {
                         break;
                     }
                 }
-                essenceOrbs.clear();
-                for (int e = 0; e < 18; e++) {
-                    EssenceOrb orb = new EssenceOrb();
+                clearEssenceOrbs();
+                bossEssenceTotal = BossRules.ESSENCE_COUNT;
+                bossEssenceAbsorbed = 0;
+                for (int e = 0; e < bossEssenceTotal; e++) {
+                    EssenceOrb orb = obtainEssenceOrb();
                     orb.x = bossEssenceX;
                     orb.y = bossEssenceY;
-                    float ang = rnd.nextFloat() * 6.28f;
-                    float spd = 200f + rnd.nextFloat() * 280f;
+                    float ang = (float) (e * (Math.PI * 2.0 / bossEssenceTotal) + rnd.nextFloat() * 0.35f);
+                    float spd = 290f + rnd.nextFloat() * 320f;
                     orb.vx = (float) Math.cos(ang) * spd;
-                    orb.vy = (float) Math.sin(ang) * spd;
-                    orb.r = 12f + rnd.nextFloat() * 8f;
+                    orb.vy = (float) Math.sin(ang) * spd + 140f;
+                    orb.r = 14f + rnd.nextFloat() * 6f;
                     orb.color = (e % 2 == 0) ? C_CYAN : C_GOLD;
                     orb.life = 0f;
-                    orb.maxLife = 2.4f;
-                    orb.delay = e * 0.045f;
+                    orb.maxLife = BossRules.DEATH_SCATTER_SECONDS;
+                    orb.delay = 0.28f + e * 0.02f;
                     orb.absorbed = false;
                     essenceOrbs.add(orb);
                 }
@@ -1131,51 +2077,74 @@ abstract class GameLoop extends GameSpawner {
                 flash = 0.5f;
             }
         }
-        // Фаза 2: Полет и поглощение эссенции игроком
-        else if (bossDeathPhase == 2) {
-            boolean allAbsorbed = true;
+        // Фаза 2: разлёт эссенции по арене — игрок проносится и собирает сферы.
+        else if (bossSys.deathSubPhase == 2) {
+            float pullRange = (magnetTimer > 0f ? 2000f : 350f) * progress.magnetRadiusScale();
+            float pullRange2 = pullRange * pullRange;
+            float minY = Math.max(bossStopY() - 60f, playerMinY());
+            float maxY = playerMaxY();
             for (int e = 0; e < essenceOrbs.size(); e++) {
                 EssenceOrb orb = essenceOrbs.get(e);
                 if (orb.absorbed) continue;
-                allAbsorbed = false;
-                orb.life += dt;
+                orb.life += realDt;
                 if (orb.life < orb.delay) {
-                    orb.vx *= 0.94f;
-                    orb.vy *= 0.94f;
+                    float drag = (float) Math.exp(-3.5f * realDt);
+                    orb.vx *= drag;
+                    orb.vy *= drag;
                 } else {
                     float dx = px - orb.x;
                     float dy = py - orb.y;
-                    float dist = (float) Math.sqrt(dx * dx + dy * dy);
-                    if (dist > 1f) {
-                        float speed = 1100f + (orb.life - orb.delay) * 800f;
+                    float d2 = dx * dx + dy * dy;
+                    float dist = (float) Math.sqrt(Math.max(1f, d2));
+                    if (d2 <= pullRange2) {
+                        float speed = 980f + (orb.life - orb.delay) * 700f;
                         orb.vx = (dx / dist) * speed;
                         orb.vy = (dy / dist) * speed;
+                    } else {
+                        // Парит и мягко дрейфует, приглашая игрока подлететь
+                        float drag = (float) Math.exp(-2.8f * realDt);
+                        orb.vx = orb.vx * drag + (dx / dist) * 95f * realDt;
+                        orb.vy = orb.vy * drag + (dy / dist) * 95f * realDt;
                     }
                 }
-                orb.x += orb.vx * dt;
-                orb.y += orb.vy * dt;
+                orb.x = clamp(orb.x + orb.vx * realDt, 55f, W - 55f);
+                orb.y = clamp(orb.y + orb.vy * realDt, minY, maxY);
 
-                if (dist2(orb.x, orb.y, px, py) <= (PLAYER_R + orb.r + 20f) * (PLAYER_R + orb.r + 20f)) {
+                if (dist2(orb.x, orb.y, px, py) <= (PLAYER_R + orb.r + 24f) * (PLAYER_R + orb.r + 24f)) {
                     orb.absorbed = true;
+                    bossEssenceAbsorbed++;
                     playerAbsorptionPulse = 1.0f;
-                    explode(px, py, 6, orb.color);
-                    playSound(sndCoin, 1.15f + (rnd.nextFloat() * 0.35f));
+                    award(90f);
+                    explode(px, py, 7, orb.color);
+                    playSound(sndCoin, 0.92f + bossEssenceAbsorbed * 0.055f);
                     buzz(10);
                 }
             }
 
-            if (allAbsorbed || bossDeathTimer >= 1.6f) {
-                bossDeathPhase = 3;
+            if (bossEssenceAbsorbed >= bossEssenceTotal || bossDeathTimer >= BossRules.DEATH_SCATTER_SECONDS) {
                 bossDeathTimer = 0f;
-                scoreRollupTimer = 2.0f;
+                scoreRollupTimer = BossRules.REWARD_ROLLUP_SECONDS;
+                clearEssenceOrbs();
 
-                float baseAward = 1500f + lastBossMinute * 250f;
+                float reward = BossRules.reward(bossSys.stage, bossEssenceAbsorbed, bossEssenceTotal);
                 float f = scoreFactor();
-                scoreRollupBonus = baseAward * f;
+                // Очки и неон считаются из одной базы: неон получает потолок
+                // множителя и бонус эссенции ровно один раз.
+                scoreRollupBonus = reward * f;
                 scoreRollupCurrent = 0f;
+                scoreRollupNeonBonus = reward * GameRules.neonMult(f) * progress.essenceNeonBonus();
+                neonRollupCurrent = 0f;
+                bossRollupShown = -1;
 
-                shieldCharges = Math.min(shieldCharges + 1, progress.maxShieldCharges());
-                bossMult = progress.bossMultiplier();
+                boolean perfect = bossEssenceAbsorbed >= bossEssenceTotal;
+                if (perfect) {
+                    shieldCharges = Math.min(shieldCharges + 1, progress.maxShieldCharges());
+                    if (countsPersistentProgress()) {
+                        progress.bossPerfects++;
+                    }
+                    bossPerfectToastDelay = 0.55f;
+                }
+                bossMult = BossRules.nextBossMultiplier(bossMult, progress.bossMultiplier());
 
                 if (countsPersistentProgress()) {
                     progress.bossesDefeated++;
@@ -1186,89 +2155,66 @@ abstract class GameLoop extends GameSpawner {
                 playSound(sndPower, 1.45f);
                 toast(sBossEssenceHarvested + " · " + String.format(sBossRewardScore, fmtMult(bossMult)));
                 addScorePop(px, py - 110f, "+" + fmt((int) scoreRollupBonus), C_GOLD);
+                bossSys.beginReward(BossRules.REWARD_ROLLUP_SECONDS);
             }
         }
-        // Фаза 3: Плавное увеличение счета и искры
-        else if (bossDeathPhase == 3) {
-            scoreRollupTimer -= dt;
-            playerAbsorptionPulse = Math.max(0f, playerAbsorptionPulse - dt * 2.2f);
+    }
 
-            float delta = Math.min(scoreRollupBonus - scoreRollupCurrent, (scoreRollupBonus / 1.3f) * dt);
-            if (delta > 0f) {
-                scoreRollupCurrent += delta;
-                score += delta;
-                neonBase += delta * GameRules.neonMult(scoreFactor()) * progress.essenceNeonBonus();
+    /** REWARD: короткий роллап награды, затем IDLE. */
+    void updateBossReward(float realDt) {
+        bossSys.stateTimer -= realDt;
+        bossSlowMoTimer = Math.max(0f, bossSlowMoTimer - realDt);
+        scoreRollupTimer = Math.max(0f, bossSys.stateTimer);
+        if (bossPerfectToastDelay > 0f) {
+            bossPerfectToastDelay -= realDt;
+            if (bossPerfectToastDelay <= 0f) {
+                toast(sBossPerfect);
             }
+        }
+        playerAbsorptionPulse = Math.max(0f, playerAbsorptionPulse - realDt * 2.2f);
 
-            addParticle(px + (rnd.nextFloat() - 0.5f) * 60f, py + (rnd.nextFloat() - 0.5f) * 60f,
-                    (rnd.nextFloat() - 0.5f) * 40f, -90f, 0.35f, 6.5f, C_GOLD, 0f, 0);
+        float delta = Math.min(scoreRollupBonus - scoreRollupCurrent,
+                scoreRollupBonus * realDt);
+        if (delta > 0f) {
+            scoreRollupCurrent += delta;
+            score += delta;
+        }
+        float neonDelta = Math.min(scoreRollupNeonBonus - neonRollupCurrent,
+                scoreRollupNeonBonus * realDt);
+        if (neonDelta > 0f) {
+            neonRollupCurrent += neonDelta;
+            neonBase += neonDelta;
+        }
 
-            if (scoreRollupTimer <= 0f) {
-                cleanBossState();
-                invuln = 2.2f;
-                spawnPauseTimer = 1.2f;
-                bossSlowMoTimer = 0f;
-            }
+        int shown = (int) scoreRollupCurrent;
+        if (shown != bossRollupShown) {
+            bossRollupShown = shown;
+            bossRollupScoreText = "+" + fmt(shown);
+        }
+
+        addParticle(px + (rnd.nextFloat() - 0.5f) * 60f, py + (rnd.nextFloat() - 0.5f) * 60f,
+                (rnd.nextFloat() - 0.5f) * 40f, -90f, 0.35f, 6.5f, C_GOLD, 0f, 0);
+
+        if (bossSys.stateTimer <= 0f) {
+            cleanBossState();
+            bossPending = false;
+            nextBossAt = elapsed + BOSS_INTERVAL;
+            invuln = 2.2f;
+            spawnPauseTimer = 1.2f;
+            bossSlowMoTimer = 0f;
         }
     }
 
     void hitLaser() {
-        if (invuln > 0f || phaseTimer > 0f || state != ST_PLAY) {
-            return;
-        }
-        if (shieldCharges > 0) {
-            shieldCharges--;
-            if (countsPersistentProgress()) {
-                progress.shieldBlocks++;
-            }
-            invuln = 1.3f + progress.shieldInvulnBonus();
-            explode(px, py, 24, C_MINT);
-            playSound(sndPower, 0.85f);
-            toast(sShieldBlocked);
-            checkProgress();
-            return;
-        }
-        if (zenMode) {
-            combo = 0;
-            comboTimer = 0f;
-            comboPop = 0f;
-            softenMultipliersAfterHit();
-            shake = 20f;
-            flash = 0.5f;
-            invuln = 1.4f;
-            explode(px, py, 14, C_CYAN);
-            playSound(sndHit, 1.1f);
-            buzz(25);
-            return;
-        }
-        combo = 0;
-        comboTimer = 0f;
-        comboPop = 0f;
-        softenMultipliersAfterHit();
-        lives--;
-        hitStop = 0.08f;
-        invuln = 1.6f;
-        shake = 30f;
-        flash = 0.6f;
-        explode(px, py, 28, C_RED);
-        playSound(sndHit, 1.0f);
-        buzz(45);
-        if (lives <= 0) {
-            if (!emergencyPhaseUsed && progress.hasEmergencyPhase()) {
-                emergencyPhaseUsed = true;
-                lives = 1;
-                invuln = progress.emergencyPhaseDuration();
-                phaseTimer = invuln;
-                toast(sWorkshopEmergencyPhase);
-                playSound(sndPower, 1.4f);
-                flash = 0.7f;
-                return;
-            }
-            gameOver();
-        }
+        damagePlayer(true, null);
     }
 
     void hitBossBullet(BossBullet bullet) {
+        damagePlayer(false, bullet);
+    }
+
+    /** Общая обработка урона игроку: щит, zen-режим, жизни и Game Over. */
+    void damagePlayer(boolean laser, BossBullet bullet) {
         if (invuln > 0f || phaseTimer > 0f || state != ST_PLAY) {
             return;
         }
@@ -1277,54 +2223,49 @@ abstract class GameLoop extends GameSpawner {
             if (countsPersistentProgress()) {
                 progress.shieldBlocks++;
             }
-            invuln = 1.2f + progress.shieldInvulnBonus();
-            explode(px, py, 22, C_MINT);
+            invuln = (laser ? 1.3f : 1.2f) + progress.shieldInvulnBonus();
+            explode(px, py, laser ? 24 : 22, C_MINT);
             playSound(sndPower, 0.85f);
             toast(sShieldBlocked);
             checkProgress();
-            return;
-        }
-        if (zenMode) {
-            combo = 0;
-            comboTimer = 0f;
-            comboPop = 0f;
-            softenMultipliersAfterHit();
-            shake = 18f;
-            flash = 0.45f;
-            invuln = 1.2f;
-            explode(px, py, 10, C_CYAN);
-            explode(bullet.x, bullet.y, 10, bullet.color);
-            playSound(sndHit, 1.2f);
-            buzz(22);
             return;
         }
         combo = 0;
         comboTimer = 0f;
         comboPop = 0f;
         softenMultipliersAfterHit();
+        if (zenMode) {
+            shake = laser ? 20f : 18f;
+            flash = laser ? 0.5f : 0.45f;
+            invuln = laser ? 1.4f : 1.2f;
+            explode(px, py, laser ? 14 : 10, C_CYAN);
+            if (bullet != null) {
+                explode(bullet.x, bullet.y, 10, bullet.color);
+            }
+            playSound(sndHit, laser ? 1.1f : 1.2f);
+            buzz(laser ? 25 : 22);
+            return;
+        }
         lives--;
-        invuln = 1.7f;
+        if (laser) {
+            hitStop = 0.08f;
+        }
+        invuln = laser ? 1.6f : 1.7f;
         shake = 30f;
-        flash = 1f;
-        explode(px, py, 18, C_CYAN);
-        explode(bullet.x, bullet.y, 12, bullet.color);
-        playSound(sndHit, 0.9f);
+        flash = laser ? 0.6f : 1f;
+        explode(px, py, laser ? 28 : 18, laser ? C_RED : C_CYAN);
+        if (bullet != null) {
+            explode(bullet.x, bullet.y, 12, bullet.color);
+        }
+        playSound(sndHit, laser ? 1.0f : 0.9f);
         buzz(45);
         if (lives <= 0) {
-            if (!emergencyPhaseUsed && progress.hasEmergencyPhase()) {
-                emergencyPhaseUsed = true;
-                lives = 1;
-                invuln = progress.emergencyPhaseDuration();
-                phaseTimer = invuln;
-                toast(sWorkshopEmergencyPhase);
-                playSound(sndPower, 1.4f);
-                flash = 0.7f;
+            if (tryEmergencyPhase()) {
                 return;
             }
             gameOver();
         }
     }
-
     void updateParticles(float dt) {
         for (int i = particles.size() - 1; i >= 0; i--) {
             Particle p = particles.get(i);

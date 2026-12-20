@@ -31,7 +31,11 @@ final class Progress {
     static final int ACH_SCORE_10000 = 10;
     static final int ACH_COMBO_50 = 11;
     static final int ACH_BOSS_DEFEATED = 12;
-    static final int ACH_COUNT = 13;
+    static final int ACH_BOSS_5 = 13;
+    static final int ACH_BOSS_10 = 14;
+    static final int ACH_BOSS_PERFECT = 15;
+    static final int ACH_BOSS_REFLECT_10 = 16;
+    static final int ACH_COUNT = 17;
 
     static final int SPHERE_COUNT = 8;
     static final int TRAIL_COUNT = 7;
@@ -55,6 +59,9 @@ final class Progress {
     int bestTime;
     int shieldBlocks;
     int bossesDefeated;
+    int bossPerfects;
+    int bossReflects;
+    int bossPhasesBroken;
     int pointsTotal;
     /** Весь заработанный неон, без вычета покупок: из него считается ранг. */
     long neonEarned;
@@ -116,6 +123,9 @@ final class Progress {
         bestTime = prefs.getInt("stat_best_time", 0);
         shieldBlocks = prefs.getInt("stat_shields", 0);
         bossesDefeated = prefs.getInt("stat_bosses_defeated", 0);
+        bossPerfects = prefs.getInt("stat_boss_perfects", 0);
+        bossReflects = prefs.getInt("stat_boss_reflects", 0);
+        bossPhasesBroken = prefs.getInt("stat_boss_phases", 0);
         pointsTotal = prefs.getInt("points_total", 0);
         multiplierUpgradeLevel = clamp(prefs.getInt("mult_upgrade", 0), 0, WORKSHOP_MAX_10);
         closeMultiplierUpgradeLevel = clamp(prefs.getInt("mult_upgrade_close", 0), 0, WORKSHOP_MAX_10);
@@ -257,6 +267,14 @@ final class Progress {
                 return bestCombo >= 50;
             case ACH_BOSS_DEFEATED:
                 return bossesDefeated >= 1;
+            case ACH_BOSS_5:
+                return bossesDefeated >= 5;
+            case ACH_BOSS_10:
+                return bossesDefeated >= 10;
+            case ACH_BOSS_PERFECT:
+                return bossPerfects >= 1;
+            case ACH_BOSS_REFLECT_10:
+                return bossReflects >= 10;
             default:
                 return false;
         }
@@ -288,6 +306,13 @@ final class Progress {
                 return bestCombo;
             case ACH_BOSS_DEFEATED:
                 return Math.min(bossesDefeated, 1);
+            case ACH_BOSS_5:
+            case ACH_BOSS_10:
+                return bossesDefeated;
+            case ACH_BOSS_PERFECT:
+                return bossPerfects;
+            case ACH_BOSS_REFLECT_10:
+                return bossReflects;
             default:
                 return 0;
         }
@@ -321,6 +346,14 @@ final class Progress {
                 return 50;
             case ACH_BOSS_DEFEATED:
                 return 1;
+            case ACH_BOSS_5:
+                return 5;
+            case ACH_BOSS_10:
+                return 10;
+            case ACH_BOSS_PERFECT:
+                return 1;
+            case ACH_BOSS_REFLECT_10:
+                return 10;
             default:
                 return 1;
         }
@@ -444,6 +477,9 @@ final class Progress {
                 .putInt("stat_best_time", bestTime)
                 .putInt("stat_shields", shieldBlocks)
                 .putInt("stat_bosses_defeated", bossesDefeated)
+                .putInt("stat_boss_perfects", bossPerfects)
+                .putInt("stat_boss_reflects", bossReflects)
+                .putInt("stat_boss_phases", bossPhasesBroken)
                 .putInt("points_total", pointsTotal)
                 .putLong("neon_earned", neonEarned)
                 .putLong("neon", neon)
@@ -531,12 +567,28 @@ final class Progress {
         return 0.10f + closeMultiplierUpgradeLevel * 0.02f;
     }
 
+    static float comboExtraTime(int level) {
+        return level * 0.25f;
+    }
+
     float comboExtraTime() {
-        return comboTimeUpgradeLevel * 0.15f;
+        return comboExtraTime(comboTimeUpgradeLevel);
+    }
+
+    static int maxShieldCharges(int level) {
+        return level >= 3 ? 2 : 1;
     }
 
     int maxShieldCharges() {
-        return shieldCapUpgradeLevel >= WORKSHOP_MAX_5 ? 2 : 1;
+        return maxShieldCharges(shieldCapUpgradeLevel);
+    }
+
+    static int startingShieldCharges(int level) {
+        return level >= WORKSHOP_MAX_5 ? 1 : 0;
+    }
+
+    int startingShieldCharges() {
+        return startingShieldCharges(shieldCapUpgradeLevel);
     }
 
     float shieldInvulnBonus() {
@@ -567,8 +619,12 @@ final class Progress {
         return 2.0f + bossMultiplierUpgradeLevel * 0.20f;
     }
 
+    static float conduitDamageScale(int level) {
+        return 1.0f + level * 0.25f;
+    }
+
     float conduitDamageScale() {
-        return 1.0f + conduitBoostUpgradeLevel * 0.20f;
+        return conduitDamageScale(conduitBoostUpgradeLevel);
     }
 
     float conduitStunBonus() {

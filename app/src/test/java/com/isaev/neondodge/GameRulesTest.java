@@ -42,10 +42,10 @@ public class GameRulesTest {
     @Test
     public void rankCurveIsQuadraticAndMonotonic() {
         assertEquals(0L, GameRules.rankThreshold(1));
-        assertEquals(12000L, GameRules.rankThreshold(2));
-        assertEquals(12000L * 4, GameRules.rankThreshold(3));
-        assertEquals(12000L * 49L * 49L, GameRules.rankThreshold(50));
-        assertEquals(12000L * 99L * 99L, GameRules.rankThreshold(100));
+        assertEquals(6000L, GameRules.rankThreshold(2));
+        assertEquals(15600L, GameRules.rankThreshold(3));
+        assertEquals(4200L * 49L + 1800L * 49L * 49L, GameRules.rankThreshold(50));
+        assertEquals(4200L * 99L + 1800L * 99L * 99L, GameRules.rankThreshold(100));
         long prev = 0L;
         for (int r = 2; r <= GameRules.MAX_RANK; r++) {
             long t = GameRules.rankThreshold(r);
@@ -58,8 +58,8 @@ public class GameRulesTest {
     public void neonMultiplierIsCapped() {
         assertEquals(1f, GameRules.neonMult(1f), 1e-6f);
         assertEquals(2.7f, GameRules.neonMult(2.7f), 1e-6f);
-        assertEquals(3f, GameRules.neonMult(9f), 1e-6f);
-        assertEquals(3f, GameRules.neonMult(5000f), 1e-6f);
+        assertEquals(5f, GameRules.neonMult(9f), 1e-6f);
+        assertEquals(5f, GameRules.neonMult(5000f), 1e-6f);
     }
 
     @Test
@@ -96,5 +96,25 @@ public class GameRulesTest {
         assertEquals(1, GameRules.titleIndexForRank(10));
         assertEquals(5, GameRules.titleIndexForRank(50));
         assertEquals(10, GameRules.titleIndexForRank(100));
+    }
+
+    @Test
+    public void workshopPerksScaleAndUnlockShieldMilestones() {
+        assertEquals(1, Progress.maxShieldCharges(0));
+        assertEquals(1, Progress.maxShieldCharges(2));
+        assertEquals(2, Progress.maxShieldCharges(3));
+        assertEquals(2, Progress.maxShieldCharges(5));
+
+        assertEquals(0, Progress.startingShieldCharges(0));
+        assertEquals(0, Progress.startingShieldCharges(4));
+        assertEquals(1, Progress.startingShieldCharges(Progress.WORKSHOP_MAX_5));
+
+        assertEquals(1.0f, Progress.conduitDamageScale(0), 1e-6f);
+        assertEquals(1.5f, Progress.conduitDamageScale(2), 1e-6f);
+        assertEquals(2.25f, Progress.conduitDamageScale(5), 1e-6f);
+
+        assertEquals(0.0f, Progress.comboExtraTime(0), 1e-6f);
+        assertEquals(1.0f, Progress.comboExtraTime(4), 1e-6f);
+        assertEquals(1.25f, Progress.comboExtraTime(5), 1e-6f);
     }
 }

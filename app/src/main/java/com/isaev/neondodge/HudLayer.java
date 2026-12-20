@@ -74,7 +74,11 @@ abstract class HudLayer extends UiKit {
         }
 
         float under = my + 74f;
-        if (bossMult > 1.01f) {
+        // Во время боя с титаном слот чипа занимает HP-бар: опускаем комбо и бонусы ниже.
+        if (bossSys.hudBarVisible()) {
+            under += 100f;
+        }
+        if (bossMult > 1.01f && !bossSys.hudBarVisible() && bossSys.deathSubPhase == 0) {
             String bt = sBossMultiplier + " x" + fmtMult(bossMult);
             float bw = measure(bt, 27f, tfBlack) + 48f;
             box(c, W / 2f - bw / 2f, under - 26f, W / 2f + bw / 2f, under + 26f,
@@ -117,48 +121,27 @@ abstract class HudLayer extends UiKit {
                 }
             }
         }
-        // Активные бонусы: чипы с кольцом-таймером и названием (с переносом на новую строку при нехватке места).
-        float ex = UI_PAD;
-        float ey = under + (combo >= 2 ? 120f : 40f);
+        // Активные бонусы — компактными пилюлями по левому краю (не пересекаются с центром и боссом).
+        float ey = my + 82f;
         if (shieldCharges > 0) {
-            float w = hudEffectWidth(P_SHIELD, 0f);
-            if (ex + w > W - UI_PAD) {
-                ex = UI_PAD;
-                ey += 100f;
-            }
-            ex = hudEffect(c, P_SHIELD, ex, ey, 1f, 0f);
+            ey = drawCompactEffect(c, P_SHIELD, UI_PAD, ey,
+                    clamp((float) shieldCharges / Math.max(1, progress.maxShieldCharges()), 0f, 1f), 0f);
         }
         if (magnetTimer > 0f) {
-            float w = hudEffectWidth(P_MAGNET, magnetTimer);
-            if (ex + w > W - UI_PAD) {
-                ex = UI_PAD;
-                ey += 100f;
-            }
-            ex = hudEffect(c, P_MAGNET, ex, ey, magnetTimer / magnetDuration(), magnetTimer);
+            ey = drawCompactEffect(c, P_MAGNET, UI_PAD, ey, magnetTimer / magnetDuration(), magnetTimer);
         }
         if (slowTimer > 0f) {
-            float w = hudEffectWidth(P_SLOW, slowTimer);
-            if (ex + w > W - UI_PAD) {
-                ex = UI_PAD;
-                ey += 100f;
-            }
-            ex = hudEffect(c, P_SLOW, ex, ey, slowTimer / slowDuration(), slowTimer);
+            ey = drawCompactEffect(c, P_SLOW, UI_PAD, ey, slowTimer / slowDuration(), slowTimer);
         }
         if (phaseTimer > 0f) {
-            float w = hudEffectWidth(P_PHASE, phaseTimer);
-            if (ex + w > W - UI_PAD) {
-                ex = UI_PAD;
-                ey += 100f;
-            }
-            ex = hudEffect(c, P_PHASE, ex, ey, phaseTimer / phaseDuration(), phaseTimer);
+            ey = drawCompactEffect(c, P_PHASE, UI_PAD, ey, phaseTimer / phaseDuration(), phaseTimer);
         }
         if (doubleTimer > 0f) {
-            float w = hudEffectWidth(P_DOUBLE, doubleTimer);
-            if (ex + w > W - UI_PAD) {
-                ex = UI_PAD;
-                ey += 100f;
-            }
-            hudEffect(c, P_DOUBLE, ex, ey, doubleTimer / doubleDuration(), doubleTimer);
+            drawCompactEffect(c, P_DOUBLE, UI_PAD, ey, doubleTimer / doubleDuration(), doubleTimer);
+        }
+
+        if (runEventKind != RE_NONE && !bossSys.active()) {
+            drawEventPill(c, pauseBtnX() + 50f, my + 52f);
         }
 
         float bx = pauseBtnX();
@@ -208,54 +191,65 @@ abstract class HudLayer extends UiKit {
                 tfBlack, Paint.Align.LEFT);
     }
 
-    float hudEffectWidth(int kind, float secs) {
-        String bonusName;
-        if (kind == P_DOUBLE) {
-            bonusName = "x" + fmtMult(progress.temporaryMultiplier());
-        } else if (kind == P_SHIELD && shieldCharges > 1) {
-            bonusName = sBonusName[kind] + " x" + shieldCharges;
-        } else {
-            bonusName = sBonusName[kind];
-        }
-        String label = secs > 0f
-                ? bonusName + " " + String.format(sSecondsShort, (int) Math.ceil(secs))
-                : bonusName;
-        return 92f + 12f + measure(label, 28f, tfBold) + 28f;
-    }
-
-    /** Чип бонуса: кольцо — оставшееся время, рядом название и секунды; возвращает правый край. */
-    float hudEffect(Canvas c, int kind, float l, float cy, float frac, float secs) {
+    /** Компактная вертикальная пилюля активного бонуса; возвращает следующую Y-позицию. */
+    float drawCompactEffect(Canvas c, int kind, float l, float cy, float frac, float secs) {
         int col = bonusColor(kind);
-        String bonusName;
+        String label;
         if (kind == P_DOUBLE) {
-            bonusName = "x" + fmtMult(progress.temporaryMultiplier());
-        } else if (kind == P_SHIELD && shieldCharges > 1) {
-            bonusName = sBonusName[kind] + " x" + shieldCharges;
+            label = "x" + fmtMult(progress.temporaryMultiplier()) + " "
+                    + String.format(sSecondsShort, Math.max(1, (int) Math.ceil(secs)));
+        } else if (kind == P_SHIELD) {
+            label = shieldCharges > 1 ? ("x" + shieldCharges) : sBonusName[kind];
         } else {
-            bonusName = sBonusName[kind];
+            label = String.format(sSecondsShort, Math.max(1, (int) Math.ceil(secs)));
         }
-        String label = secs > 0f
-                ? bonusName + " " + String.format(sSecondsShort, (int) Math.ceil(secs))
-                : bonusName;
-        float w = 92f + 12f + measure(label, 28f, tfBold) + 28f;
-        box(c, l, cy - 46f, l + w, cy + 46f, 46f, 0xCC101634, withAlpha(col, 0x73));
+        float w = 54f + measure(label, 23f, tfBold) + 22f;
+        box(c, l, cy - 28f, l + w, cy + 28f, 28f, 0xCC101634, withAlpha(col, 0x80));
         if (kind == P_DOUBLE) {
-            strokeStyle(C_GOLD, 4f);
-            tmpRect.set(l + 8f, cy - 54f, l + w - 8f, cy + 54f);
-            c.drawRoundRect(tmpRect, 54f, 54f, pStroke);
+            strokeStyle(C_GOLD, 2.5f);
+            tmpRect.set(l + 3f, cy - 31f, l + w - 3f, cy + 31f);
+            c.drawRoundRect(tmpRect, 31f, 31f, pStroke);
             strokeReset();
         }
-        float ix = l + 46f;
-        strokeStyle(0x22FFFFFF, 6f);
-        c.drawCircle(ix, cy, 34f, pStroke);
-        strokeStyle(col, 6f);
-        tmpRect.set(ix - 34f, cy - 34f, ix + 34f, cy + 34f);
+        float ix = l + 28f;
+        strokeStyle(0x24FFFFFF, 4f);
+        c.drawCircle(ix, cy, 20f, pStroke);
+        strokeStyle(col, 4f);
+        tmpRect.set(ix - 20f, cy - 20f, ix + 20f, cy + 20f);
         c.drawArc(tmpRect, -90f, 360f * clamp(frac, 0f, 1f), false, pStroke);
         strokeReset();
-        drawBonusIcon(c, kind, ix, cy, 15f, 240);
-        textC(c, label, ix + 46f + 12f, cy, 28f, mix(col, 0xFFFFFFFF, 0.6f), tfBold,
-                Paint.Align.LEFT);
-        return l + w + 16f;
+        drawBonusIcon(c, kind, ix, cy, 10.5f, 240);
+        textC(c, label, ix + 28f, cy, 23f, mix(col, 0xFFFFFFFF, 0.55f), tfBold, Paint.Align.LEFT);
+        return cy + 66f;
+    }
+
+    /** Компактный бейдж активного события арены справа под паузой. */
+    void drawEventPill(Canvas c, float rightX, float topY) {
+        int idx = clamp(runEventKind - 1, 0, sEventBadge.length - 1);
+        int col = eventColor(runEventKind);
+        int secs = Math.max(1, (int) Math.ceil(runEventLeft));
+        String label = sEventBadge[idx] + " · " + String.format(sSecondsShort, secs);
+        float w = 36f + measure(label, 21f, tfBold) + 20f;
+        float left = rightX - w;
+        box(c, left, topY, rightX, topY + 54f, 20f, 0xCC101634, withAlpha(col, 0x99));
+
+        float pulse = 0.65f + 0.35f * (float) Math.sin(time * 8f);
+        float dx = left + 20f;
+        float dy = topY + 23f;
+        drawGlow(c, dx, dy, 24f, col, (int) (130f * pulse));
+        pFill.setColor(col);
+        c.drawCircle(dx, dy, 6.5f, pFill);
+        textC(c, label, dx + 14f, dy, 21f, mix(col, 0xFFFFFFFF, 0.55f), tfBold, Paint.Align.LEFT);
+
+        float ratio = clamp(runEventLeft / EVENT_DURATION, 0f, 1f);
+        float barL = left + 16f;
+        float barR = rightX - 16f;
+        float barY = topY + 41f;
+        box(c, barL, barY, barR, barY + 5f, 2.5f, 0x26FFFFFF, 0);
+        if (ratio > 0.01f) {
+            box(c, barL, barY, Math.max(barL + 5f, barL + (barR - barL) * ratio), barY + 5f,
+                    2.5f, col, 0);
+        }
     }
 
     void drawResumeCountdown(Canvas c) {
@@ -330,7 +324,7 @@ abstract class HudLayer extends UiKit {
         }
         a = clamp(a, 0f, 1f);
 
-        if (bossActive) {
+        if (bossSys.active()) {
             textGlow(c, sBossWarningTitle, W / 2f, worldH * 0.28f, 34f,
                     Color.argb((int) (255f * a), 255, 79, 106),
                     Color.argb((int) (200f * a), 255, 79, 106), tfDisplay);
@@ -342,5 +336,210 @@ abstract class HudLayer extends UiKit {
                     Color.argb((int) (255f * a), 255, 255, 255),
                     Color.argb((int) (170f * a), 255, 79, 216), tfDisplay);
         }
+    }
+
+    @Override
+    void drawBossApproachBanner(Canvas c) {
+        if (!bossApproachingWarning) {
+            return;
+        }
+        int bossKind = (runBossSeed + bossSys.stage) % 4;
+        int bossCol = BOSS_COLORS[bossKind % BOSS_COLORS.length];
+        String bossName = getBossName(bossKind);
+        String tactic = sBossBriefingTactic[bossKind % sBossBriefingTactic.length];
+
+        float cardW = W - UI_PAD * 2f;
+        float textW = cardW - 140f;
+        int lines = countWrapped(tactic, 21f, textW, tfMed);
+        float cardH = 120f + lines * 28f;
+        float cardX = UI_PAD;
+        float cardY = insetTop + 318f;
+
+        float pulse = 0.72f + 0.28f * (float) Math.sin(time * 10f);
+        box(c, cardX, cardY, cardX + cardW, cardY + cardH, 22f,
+                0xDD090F22, withAlpha(bossCol, (int) (185f * pulse)));
+        drawGlow(c, cardX + 58f, cardY + cardH * 0.46f, 88f, bossCol, 120);
+        drawBossPreview(c, cardX + 58f, cardY + cardH * 0.46f, 26f, bossKind);
+
+        float tx = cardX + 112f;
+        text(c, sBossEmpWarning, tx, cardY + 38f, 20f, C_GOLD, tfDisplayBold, Paint.Align.LEFT);
+        text(c, bossName, tx, cardY + 76f, 31f, 0xFFFFFFFF, tfDisplayBold, Paint.Align.LEFT);
+        drawWrapped(c, tactic, tx, cardY + 106f, 21f, textW, UI_FOG, tfMed, Paint.Align.LEFT, 27f);
+
+        float ratio = clamp(bossWarnTimer / 1.6f, 0f, 1f);
+        float barL = cardX + 22f;
+        float barR = cardX + cardW - 22f;
+        float barY = cardY + cardH - 16f;
+        box(c, barL, barY, barR, barY + 5f, 2.5f, 0x26FFFFFF, 0);
+        if (ratio > 0.01f) {
+            box(c, barL, barY, Math.max(barL + 5f, barL + (barR - barL) * ratio), barY + 5f,
+                    2.5f, bossCol, 0);
+        }
+    }
+
+    /** Мини-превью панели HP титана для шагов обучения, когда бой с боссом не идёт. */
+    void drawDemoBossPanel(Canvas c, boolean highlightOverload) {
+        float barY = insetTop + 334f;
+        float barW = 490f;
+        float barH = 18f;
+        float left = W / 2f - barW / 2f;
+        int col = BOSS_COLORS[0];
+
+        box(c, left - 16f, barY - 32f, left + barW + 16f, barY + barH + 34f,
+                8f, 0xEE090D16, withAlpha(col, 120));
+        float headerY = barY - 15f;
+        textC(c, getBossName(0), W / 2f, headerY, 22f, C_GOLD, tfDisplayBold, Paint.Align.CENTER);
+        textC(c, "2/3", left + barW - 26f, headerY, 15f, UI_FOG, tfBold, Paint.Align.CENTER);
+
+        float segGap = 6f;
+        float segW = (barW - segGap * 4f) / 5f;
+        for (int i = 0; i < 5; i++) {
+            float sx = left + i * (segW + segGap);
+            int fill = i < 3 ? withAlpha(col, 225) : (i == 3 ? 0xD0FFD060 : 0x33000000);
+            int line = i < 3 ? 0xFFFFFFFF : (i == 3 ? 0xFFFFE9A6 : 0x55FF4F6A);
+            box(c, sx, barY, sx + segW, barY + barH, 4f, fill, line);
+        }
+
+        float ovY = barY + barH + 8f;
+        float ovH = 12f;
+        box(c, left, ovY, left + barW, ovY + ovH, 4f, 0x55000000,
+                highlightOverload ? C_GOLD : 0x66FFFFFF);
+        box(c, left + 2f, ovY + 2f, left + 2f + (barW - 4f) * 0.78f, ovY + ovH - 2f,
+                3f, highlightOverload ? C_GOLD : C_CYAN, 0);
+        textC(c, sBossOverload + " 78%", W / 2f, ovY + ovH + 15f, 17f,
+                highlightOverload ? C_GOLD : C_CYAN, tfBlack, Paint.Align.CENTER);
+    }
+
+    @Override
+    void drawHudGuide(Canvas c) {
+        // Затемнение всего экрана
+        pFill.setColor(0xDD040814);
+        c.drawRect(-50f, -50f, W + 50f, worldH + 50f, pFill);
+
+        float cardW = W - UI_PAD * 2f;
+        float cardH = 460f;
+        float cardX = UI_PAD;
+        float cardY = worldH * 0.44f;
+
+        switch (hudGuideStep) {
+            case 0:
+                if (state != ST_PLAY && state != ST_PAUSE) {
+                    float hy = insetTop + 66f;
+                    for (int i = 0; i < 3; i++) {
+                        drawHeart(c, UI_PAD + 30f + i * 72f, hy, 24f, C_RED, i < 2 ? 245 : 70);
+                    }
+                    textGlow(c, "12 450", W / 2f, insetTop + 112f, 84f, 0xFFF2FEFF, 0x805FF3FF,
+                            tfDisplay, 0.15f);
+                    float my = insetTop + 252f;
+                    float cw = chipWidth("x1.5");
+                    float ml = W / 2f - (cw * 3f + 36f) / 2f;
+                    hudChip(c, ml, my, cw, "x1.5", C_GOLD, 0);
+                    hudChip(c, ml + cw + 18f, my, cw, "x1.2", C_MAGENTA, 1);
+                    hudChip(c, ml + (cw + 18f) * 2f, my, cw, "x1.1", C_CYAN, 2);
+                }
+                strokeStyle(C_CYAN, 3.5f);
+                c.drawRect(UI_PAD - 10f, insetTop + 20f, W - UI_PAD + 10f, insetTop + 302f, pStroke);
+                drawGlow(c, W / 2f, insetTop + 160f, W * 0.7f, C_CYAN, 80);
+                strokeReset();
+                break;
+            case 1:
+                if (!bossSys.hudBarVisible()) {
+                    drawDemoBossPanel(c, false);
+                }
+                strokeStyle(C_MAGENTA, 3.5f);
+                c.drawRect(W / 2f - 266f, insetTop + 298f, W / 2f + 266f, insetTop + 358f, pStroke);
+                drawGlow(c, W / 2f, insetTop + 328f, W * 0.65f, C_MAGENTA, 85);
+                strokeReset();
+                break;
+            case 2:
+                if (!bossSys.hudBarVisible()) {
+                    drawDemoBossPanel(c, true);
+                }
+                strokeStyle(C_GOLD, 3.5f);
+                c.drawRect(W / 2f - 266f, insetTop + 356f, W / 2f + 266f, insetTop + 404f, pStroke);
+                drawGlow(c, W / 2f, insetTop + 380f, W * 0.6f, C_GOLD, 110);
+                strokeReset();
+                break;
+            case 3:
+                float demoY = cardY - 140f;
+                float bx1 = W * 0.28f;
+                drawGlow(c, bx1, demoY, 110f, C_MINT, 150);
+                float bH = 34f;
+                pStroke.setStyle(Paint.Style.STROKE);
+                pStroke.setColor(C_MINT);
+                pStroke.setStrokeWidth(8f);
+                pStroke.setAlpha(80);
+                c.drawLine(bx1, demoY - bH, bx1, demoY + bH, pStroke);
+                strokeReset();
+                pFill.setColor(0x60FFFFFF);
+                c.drawCircle(bx1, demoY, 26f, pFill);
+                drawHeart(c, bx1, demoY, 19f, 0xFFFF3366, 255);
+                textC(c, sHudGuideDemoBonus, bx1, demoY + 54f, 22f, C_MINT, tfBold, Paint.Align.CENTER);
+
+                float bx2 = W * 0.72f;
+                drawGlow(c, bx2, demoY, 110f, C_RED, 150);
+                pFill.setColor(C_RED);
+                c.drawCircle(bx2, demoY, 26f, pFill);
+                strokeStyle(0xFFFFFFFF, 2.5f);
+                for (int sp = 0; sp < 6; sp++) {
+                    float sAng = (float) Math.toRadians(sp * 60f + time * 60f);
+                    c.drawLine(bx2 + (float) Math.cos(sAng) * 22f, bx2 + (float) Math.sin(sAng) * 22f,
+                            bx2 + (float) Math.cos(sAng) * 36f, bx2 + (float) Math.sin(sAng) * 36f, pStroke);
+                }
+                strokeReset();
+                textC(c, sHudGuideDemoEnemy, bx2, demoY + 54f, 22f, C_RED, tfBold, Paint.Align.CENTER);
+                break;
+            case 4:
+                float touchDemoY = worldH * 0.78f;
+                drawGlow(c, W / 2f, touchDemoY, 130f, C_CYAN, 120);
+                drawPlayer(c, W / 2f, touchDemoY);
+                strokeStyle(0x995FF3FF, 2.5f);
+                c.drawCircle(W / 2f, touchDemoY + effectiveFingerOffset(), 32f, pStroke);
+                strokeReset();
+                break;
+        }
+
+        box(c, cardX, cardY, cardX + cardW, cardY + cardH, 28f, 0xF00D1630, UI_LINE);
+
+        float ty = cardY + 48f;
+        textC(c, sHudGuideStepTitle[hudGuideStep], W / 2f, ty, 30f, C_CYAN, tfDisplayBold, Paint.Align.CENTER);
+
+        ty += 46f;
+        drawWrapped(c, sHudGuideStepDesc[hudGuideStep], cardX + 36f, ty, 26f, cardW - 72f, 0xFFE0ECF6, tfMed,
+                Paint.Align.CENTER, 36f);
+
+        float dotY = cardY + cardH - 110f;
+        float dotR = 8f;
+        float dotGap = 28f;
+        float dotStartX = W / 2f - (HUD_GUIDE_STEPS - 1) * dotGap / 2f;
+        for (int d = 0; d < HUD_GUIDE_STEPS; d++) {
+            float dx = dotStartX + d * dotGap;
+            boolean activeDot = (d == hudGuideStep);
+            pFill.setColor(activeDot ? C_CYAN : 0x44FFFFFF);
+            c.drawCircle(dx, dotY, activeDot ? dotR * 1.3f : dotR, pFill);
+        }
+
+        float btnY = cardY + cardH - 52f;
+        float btnW = 210f;
+        float btnH = 74f;
+
+        if (hudGuideStep > 0) {
+            float b1X = cardX + 40f + btnW / 2f;
+            boolean down1 = pressed(B_GUIDE_PREV);
+            box(c, b1X - btnW / 2f, btnY - btnH / 2f, b1X + btnW / 2f, btnY + btnH / 2f, 22f,
+                    down1 ? 0x22FFFFFF : 0x12FFFFFF, UI_LINE);
+            textC(c, sBtnPrev, b1X, btnY, 26f, UI_INK, tfBold, Paint.Align.CENTER);
+            addHit(B_GUIDE_PREV, b1X - btnW / 2f, btnY - btnH / 2f, b1X + btnW / 2f, btnY + btnH / 2f);
+        }
+
+        float b2X = cardX + cardW - 40f - btnW / 2f;
+        boolean isLast = (hudGuideStep == HUD_GUIDE_STEPS - 1);
+        int nextBtnId = isLast ? B_GUIDE_CLOSE : B_GUIDE_NEXT;
+        String nextLabel = isLast ? sBtnFinish : sBtnNext;
+        boolean down2 = pressed(nextBtnId);
+        box(c, b2X - btnW / 2f, btnY - btnH / 2f, b2X + btnW / 2f, btnY + btnH / 2f, 22f,
+                down2 ? withAlpha(C_CYAN, 230) : withAlpha(C_CYAN, 140), withAlpha(C_CYAN, 240));
+        textC(c, nextLabel, b2X, btnY, 26f, 0xFFFFFFFF, tfBold, Paint.Align.CENTER);
+        addHit(nextBtnId, b2X - btnW / 2f, btnY - btnH / 2f, b2X + btnW / 2f, btnY + btnH / 2f);
     }
 }

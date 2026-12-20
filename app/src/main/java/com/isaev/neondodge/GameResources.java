@@ -85,13 +85,34 @@ abstract class GameResources extends GameCore {
         sPhaseActive = context.getString(R.string.bonus_phase_active);
         sDoubleActive = context.getString(R.string.bonus_double_active);
         sBossMultiplier = context.getString(R.string.boss_multiplier);
-        sBossZone = context.getString(R.string.boss_zone);
-        sBossReward = context.getString(R.string.boss_reward);
-        sMiniBossToast = context.getString(R.string.mini_boss_toast);
         sLateMineStorm = context.getString(R.string.late_mine_storm);
         sLateSplitField = context.getString(R.string.late_split_field);
+        sLateBlueRush = context.getString(R.string.late_blue_rush);
+        sLateStarFall = context.getString(R.string.late_star_fall);
+        sLateGravitySurge = context.getString(R.string.late_gravity_surge);
+        sLateSolarFlare = context.getString(R.string.late_solar_flare);
+        sEventCleared = context.getString(R.string.event_cleared);
+        sEventBadge[0] = context.getString(R.string.event_badge_mine);
+        sEventBadge[1] = context.getString(R.string.event_badge_split);
+        sEventBadge[2] = context.getString(R.string.event_badge_rush);
+        sEventBadge[3] = context.getString(R.string.event_badge_star);
+        sEventBadge[4] = context.getString(R.string.event_badge_gravity);
+        sEventBadge[5] = context.getString(R.string.event_badge_flare);
+        sPhaseShiftBonus = context.getString(R.string.phase_shift_bonus);
+        sEmergencyShiftTriggered = context.getString(R.string.emergency_shift_triggered);
+        sConduitChain = context.getString(R.string.conduit_chain);
         sBossLabel = context.getString(R.string.boss_label);
-        sBossZoneScore = context.getString(R.string.boss_zone_score);
+        sBossStatsTitle = context.getString(R.string.boss_stats_title);
+        sHudGuideDemoBonus = context.getString(R.string.hud_guide_demo_bonus);
+        sHudGuideDemoEnemy = context.getString(R.string.hud_guide_demo_enemy);
+        sBossPatternText[0] = context.getString(R.string.boss_pattern_prism);
+        sBossPatternText[1] = context.getString(R.string.boss_pattern_vortex);
+        sBossPatternText[2] = context.getString(R.string.boss_pattern_striker);
+        sBossPatternText[3] = context.getString(R.string.boss_pattern_nexus);
+        sBossCounterText[0] = context.getString(R.string.boss_counter_prism);
+        sBossCounterText[1] = context.getString(R.string.boss_counter_vortex);
+        sBossCounterText[2] = context.getString(R.string.boss_counter_striker);
+        sBossCounterText[3] = context.getString(R.string.boss_counter_nexus);
         sBossRewardScore = context.getString(R.string.boss_reward_score);
         sBossNamePrism = context.getString(R.string.boss_name_prism);
         sBossNameVortex = context.getString(R.string.boss_name_vortex);
@@ -101,6 +122,42 @@ abstract class GameResources extends GameCore {
         sBossConduitLinked = context.getString(R.string.boss_conduit_linked);
         sBossEssenceHarvested = context.getString(R.string.boss_essence_harvested);
         sBossReflect = context.getString(R.string.boss_reflect);
+        sBossOverload = context.getString(R.string.boss_overload);
+        sBossPerfect = context.getString(R.string.boss_perfect);
+        sBossPhase = context.getString(R.string.boss_phase);
+        sBossTitanBadge = context.getString(R.string.boss_titan_badge);
+        sBossPhaseOf = context.getString(R.string.boss_phase_of);
+        sBossStatusBreak = context.getString(R.string.boss_status_break);
+        sBossOverloadReady = context.getString(R.string.boss_overload_ready);
+        sBossApproaching = context.getString(R.string.boss_approaching);
+        sBossHintConduit = context.getString(R.string.boss_hint_conduit);
+        sBossHintReflect = context.getString(R.string.boss_hint_reflect);
+        sBossHintBomb = context.getString(R.string.boss_hint_bomb);
+        sBossBriefingTitle = context.getString(R.string.boss_briefing_title);
+        sBossBriefingObjective = context.getString(R.string.boss_briefing_objective);
+        sBossBriefingTactic[0] = context.getString(R.string.boss_briefing_prism_tactic);
+        sBossBriefingTactic[1] = context.getString(R.string.boss_briefing_vortex_tactic);
+        sBossBriefingTactic[2] = context.getString(R.string.boss_briefing_striker_tactic);
+        sBossBriefingTactic[3] = context.getString(R.string.boss_briefing_nexus_tactic);
+        sBossBriefingStart = context.getString(R.string.boss_briefing_start);
+        sBossEmpWarning = context.getString(R.string.boss_emp_warning);
+        sPickupReflect = context.getString(R.string.pickup_reflect);
+
+        sHudGuideTitle = context.getString(R.string.hud_guide_title);
+        sHudGuideBtn = context.getString(R.string.hud_guide_btn);
+        sHudGuideStepTitle[0] = context.getString(R.string.hud_guide_step_1_title);
+        sHudGuideStepTitle[1] = context.getString(R.string.hud_guide_step_2_title);
+        sHudGuideStepTitle[2] = context.getString(R.string.hud_guide_step_3_title);
+        sHudGuideStepTitle[3] = context.getString(R.string.hud_guide_step_4_title);
+        sHudGuideStepTitle[4] = context.getString(R.string.hud_guide_step_5_title);
+        sHudGuideStepDesc[0] = context.getString(R.string.hud_guide_step_1_desc);
+        sHudGuideStepDesc[1] = context.getString(R.string.hud_guide_step_2_desc);
+        sHudGuideStepDesc[2] = context.getString(R.string.hud_guide_step_3_desc);
+        sHudGuideStepDesc[3] = context.getString(R.string.hud_guide_step_4_desc);
+        sHudGuideStepDesc[4] = context.getString(R.string.hud_guide_step_5_desc);
+        sBtnNext = context.getString(R.string.btn_next);
+        sBtnPrev = context.getString(R.string.btn_prev);
+        sBtnFinish = context.getString(R.string.btn_finish);
         sWorkshop = context.getString(R.string.workshop_title);
         sWorkshopLevel = context.getString(R.string.workshop_level);
         sWorkshopNext = context.getString(R.string.workshop_next);
@@ -130,6 +187,13 @@ abstract class GameResources extends GameCore {
         sRulesTabBasics = context.getString(R.string.rules_tab_basics);
         sRulesTabAsteroids = context.getString(R.string.rules_tab_asteroids);
         sRulesTabBonuses = context.getString(R.string.rules_tab_bonuses);
+        sRulesTabTitans = context.getString(R.string.rules_tab_titans);
+        sBossPattern = context.getString(R.string.boss_pattern);
+        sBossCounterplay = context.getString(R.string.boss_counterplay);
+        sBossStatDefeated = context.getString(R.string.boss_stat_defeated);
+        sBossStatPerfects = context.getString(R.string.boss_stat_perfects);
+        sBossStatReflects = context.getString(R.string.boss_stat_reflects);
+        sBossStatPhases = context.getString(R.string.boss_stat_phases);
         sRankToNext = context.getString(R.string.rank_to_next);
         sRankUp = context.getString(R.string.rank_up);
         sRankReached = context.getString(R.string.rank_reached);
@@ -270,6 +334,10 @@ abstract class GameResources extends GameCore {
         sAchName[Progress.ACH_SCORE_10000] = context.getString(R.string.ach_score_10000);
         sAchName[Progress.ACH_COMBO_50] = context.getString(R.string.ach_combo_50);
         sAchName[Progress.ACH_BOSS_DEFEATED] = context.getString(R.string.ach_boss_defeated);
+        sAchName[Progress.ACH_BOSS_5] = context.getString(R.string.ach_boss_5);
+        sAchName[Progress.ACH_BOSS_10] = context.getString(R.string.ach_boss_10);
+        sAchName[Progress.ACH_BOSS_PERFECT] = context.getString(R.string.ach_boss_perfect);
+        sAchName[Progress.ACH_BOSS_REFLECT_10] = context.getString(R.string.ach_boss_reflect_10);
 
         sSphereName[0] = context.getString(R.string.skin_cyan);
         sSphereName[1] = context.getString(R.string.skin_magenta);
@@ -359,7 +427,17 @@ abstract class GameResources extends GameCore {
             starY[i] = rnd.nextFloat() * worldH;
             starSpd[i] = 8f + rnd.nextFloat() * 46f;
             starSize[i] = 1.2f + rnd.nextFloat() * 2.6f;
-            starPh[i] = rnd.nextFloat() * 6.283f;
         }
+    }
+
+    float textWidth(String s, float size, Typeface tf) {
+        pText.setTypeface(tf);
+        pText.setTextSize(size);
+        pText.setLetterSpacing(0f);
+        return pText.measureText(s);
+    }
+
+    float measure(String s, float size, Typeface tf) {
+        return textWidth(s, size, tf);
     }
 }

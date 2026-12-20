@@ -28,8 +28,8 @@ android {
         applicationId "com.isaev.neondodge"
         minSdk 26
         targetSdk 36
-        versionCode 24
-        versionName "2.3"
+        versionCode 25
+        versionName "2.3.2"
     }
 
     signingConfigs {

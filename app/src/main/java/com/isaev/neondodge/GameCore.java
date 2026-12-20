@@ -102,12 +102,13 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
 
     static final float MULT_STEP = 0.1f;
     static final float HARDCORE_MULT = 2f;
-    static final float BOSS_ZONE_RADIUS = 150f;
-    static final float BOSS_ZONE_FILL_TIME = 2.8f;
     /** Потолок накопленного множителя за близкие пролёты. */
     static final float CLOSE_MULT_CAP = 15f;
-    /** Первый тематический late-event сразу после основного разгона (1:30). */
-    static final float LATE_EVENT_START = 90f;
+    /** Первое тематическое событие арены начинается на 34-й секунде. */
+    static final float LATE_EVENT_START = 34f;
+    static final float EVENT_DURATION = 13f;
+    static final float EVENT_COOLDOWN = 26f;
+    static final float BOSS_INTERVAL = 75f;
 
     // Sphere / trail skin palettes.
     static final int[] SPHERE_OUTER = {
@@ -144,11 +145,15 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     /** Палитра боссов по стадиям; после пятой стадии цвет повторяется по кругу. */
     static final int[] BOSS_COLORS = {C_MAGENTA, C_ORANGE, C_GOLD, C_VIOLET, C_RED};
 
-    // Поздние события забега: короткие тематические фазы после разгона сложности.
+    // События забега: динамичные тематические волны на арене.
     static final int RE_NONE = 0;
-    static final int RE_MINE_STORM = 1;   // рой мин
-    static final int RE_SPLIT_FIELD = 2;  // поле осколков
-    static final int RE_BLUE_RUSH = 3;    // рывок синих
+    static final int RE_MINE_STORM = 1;     // шторм мин
+    static final int RE_SPLIT_FIELD = 2;    // поле осколков
+    static final int RE_BLUE_RUSH = 3;      // гипер-поток перехватчиков
+    static final int RE_STAR_FALL = 4;      // звёздный ливень
+    static final int RE_GRAVITY_SURGE = 5;  // грави-шторм
+    static final int RE_SOLAR_FLARE = 6;    // солнечная буря (вспышки лучей)
+    static final int RE_COUNT = 6;
 
     float scale = 1f;
     float viewOffsetX;
@@ -187,6 +192,9 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     boolean hintStarShown;
     boolean hintShieldShown;
     boolean hintComboShown;
+    boolean hintBossConduitShown;
+    boolean hintBossReflectShown;
+    boolean hintBossBombShown;
     Random gameRnd = new Random();
     Random pickupRnd = new Random();
     int runStars;
@@ -202,64 +210,152 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
 
     int runDodged;
     int runMaxCombo;
-    /** Минута последнего минибосса; боссы приходят каждые 2 минуты и без конца. */
-    int lastBossMinute;
-    boolean bossActive;
-    int bossKind;
-    int bossHp = 3;
-    int bossMaxHp = 3;
-    float bossEntranceTimer;
-    float bossStunTimer;
+    /** Единственный источник истины о фазе, HP и перегрузке титана. */
+    final BossSystem bossSys = new BossSystem();
+    /** Следующий титан по игровому времени; первый на 1:15, далее каждые 75 с после победы. */
+    float nextBossAt = BOSS_INTERVAL;
+    int runBossSeed;
+    /** Бой затянулся — следующий титан ждёт завершения текущего. */
+    boolean bossPending;
+    float bossQueueTimer;
     float bossWobble;
 
     // Лазер
     float bossLaserAimTimer;
     float bossLaserFireTimer;
     float bossLaserX;
+    float bossLaserX2;
     float bossLaserY;
     float bossLaserTargetX;
+    float bossLaserTargetY;
     float bossLaserWidth = 26f;
+    /** Угол луча в градусах: 90 — строго вниз. Нужен для Prism (прицел и вращение). */
+    float bossLaserAngle = 90f;
+    boolean bossLaserDual;
 
     float bossStopY() {
-        return Math.max(480f, insetTop + 440f);
+        return Math.max(575f, insetTop + 535f);
     }
 
-    // Таран
+    // Таран и удар о дно арены
     float bossDashWarnTimer;
     float bossDashTimer;
     float bossDashX;
     float bossDashStartY;
     float bossDashTargetY;
+    int bossDashLegsLeft;
+    boolean bossDashImpacted;
+    float bossStrikeFlashTimer;
+    float bossStrikeX;
+    float bossStrikeY;
+
+    // Световые барьеры Striker
+    float bossBarrierWarnTimer;
+    float bossBarrierFireTimer;
+    float bossBarrierCooldown;
+    float bossBarrierX1;
+    float bossBarrierX2;
+    boolean bossBarrierAlt;
 
     // Спирали / мины
     float bossSpiralTimer;
     float bossSpiralAngle;
+    float bossRingTelegraphTimer;
+    float bossRingCooldown;
+    boolean bossRingPending;
+    float bossCoreTimer;
+    /** Импульс «притянуло—отпустило» у Vortex: пока > 0, гравитация сильнее. */
+    float bossPullPulseTimer;
+    float bossGridTelegraphTimer;
+    float bossGridFireTimer;
+    float bossGridCooldown;
+    boolean bossGridPending;
+    boolean bossGridAlt;
+
+    // Nexus: орбитальные турели и мины
+    float bossTurretAngle;
+    float bossTurretTimer;
+    float bossMineTimer;
+
+    int bossGridColumnCount() {
+        return bossGridAlt ? 2 : 3;
+    }
+
+    float bossGridColumnX(int index) {
+        if (bossGridAlt) {
+            return W * (index == 0 ? 0.34f : 0.66f);
+        }
+        return W * (0.18f + 0.32f * index);
+    }
+
+    float bossGridColumnHalf() {
+        return bossGridAlt ? W * 0.088f : W * 0.075f;
+    }
+
+    float bossBarrierHalf() {
+        return 22f;
+    }
 
     // Резонаторы перегрузки (Conduits)
     final ArrayList<BossConduit> bossConduits = new ArrayList<>();
+    final ArrayList<BossConduit> bossConduitPool = new ArrayList<>();
+    int bossConduitExpected;
     float conduitArcTimer;
     float conduitArcX;
     float conduitArcY;
 
     // Эссенция и финал боя
     final ArrayList<EssenceOrb> essenceOrbs = new ArrayList<>();
+    final ArrayList<EssenceOrb> essenceOrbPool = new ArrayList<>();
     float bossDeathTimer;
-    int bossDeathPhase;
     float bossEssenceX;
     float bossEssenceY;
     float playerAbsorptionPulse;
     float bossSlowMoTimer;
+    int bossEssenceTotal = 12;
+    int bossEssenceAbsorbed;
 
     // Бегущий счет
     float scoreRollupBonus;
     float scoreRollupCurrent;
+    float scoreRollupNeonBonus;
+    float neonRollupCurrent;
     float scoreRollupTimer;
+    float bossPerfectToastDelay;
     String bossAnnounceName = "";
+    /** Кэш названия HP-бара: не собираем строку в каждом draw-кадре. */
+    String bossHudTitle = "";
+    String bossHudName = "";
+    int bossHudPhase = -1;
+    int bossHudStage = -1;
+    String bossHudBadge = "";
+    String bossHudPhaseText = "";
+    /** Анимация фантомного урона: запаздывающая полоска HP (Ghost Damage Bar). */
+    float bossGhostHp = 3f;
+    float bossGhostDelay = 0f;
+    float bossBreakFlash = 0f;
+    float bossEnterTimer = 0f;
+    /** Предупреждение перед входом титана (Breathing Room) и тактический брифинг */
+    float bossWarnTimer = 0f;
+    boolean bossApproachingWarning = false;
+    float bossCardTimer = 0f;
+    boolean bossBriefingDismissed = false;
 
-    int bossZonesCompleted;
-    float bossZoneTimer;
-    BossZone bossZone;
+    /** Обучение по интерфейсу (Интерактивный HUD Guide) */
+    boolean showHudGuide = false;
+    int hudGuideStep = 0;
+    static final int HUD_GUIDE_STEPS = 5;
+    boolean hudGuideDone = false;
+    /** Кэш строки роллапа: не собираем её в draw-кадре. */
+    int bossRollupShown = -1;
+    String bossRollupScoreText = "+0";
+    int bossOverloadShown = -1;
+    String bossOverloadText = "0%";
+
     final ArrayList<BossBullet> bossBullets = new ArrayList<>();
+    final ArrayList<BossBullet> bossBulletPool = new ArrayList<>();
+    final ArrayList<BossTelegraph> bossTelegraphs = new ArrayList<>();
+    final ArrayList<BossTelegraph> bossTelegraphPool = new ArrayList<>();
     boolean scoreBanked;
 
     float scoreMult = 1f;
@@ -307,10 +403,18 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     float specialTimer;
     float checkTimer;
     float saveTimer;
-    // Поздние события: kind активного события, left — остаток, timer — до следующего.
+    // События арены: kind активного события, left — остаток, timer — до следующего.
     int runEventKind;
+    int runEventSeq;
     float runEventLeft;
     float runEventTimer;
+    float runEventWaveTimer;
+    // Лучи события «Солнечная буря»
+    float flareWarnTimer;
+    float flareFireTimer;
+    float flareCooldown;
+    float flareX1;
+    float flareX2;
     String toastText = "";
     float toastTimer;
     float px = W / 2f;
@@ -483,13 +587,23 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     String sPhaseActive;
     String sDoubleActive;
     String sBossMultiplier;
-    String sBossZone;
-    String sBossReward;
-    String sMiniBossToast;
     String sLateMineStorm;
     String sLateSplitField;
+    String sLateBlueRush;
+    String sLateStarFall;
+    String sLateGravitySurge;
+    String sLateSolarFlare;
+    String sEventCleared;
+    final String[] sEventBadge = new String[RE_COUNT];
+    String sPhaseShiftBonus;
+    String sEmergencyShiftTriggered;
+    String sConduitChain;
     String sBossLabel;
-    String sBossZoneScore;
+    String sBossStatsTitle;
+    String sHudGuideDemoBonus;
+    String sHudGuideDemoEnemy;
+    final String[] sBossPatternText = new String[4];
+    final String[] sBossCounterText = new String[4];
     String sBossRewardScore;
     String sBossNamePrism;
     String sBossNameVortex;
@@ -499,6 +613,38 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     String sBossConduitLinked;
     String sBossEssenceHarvested;
     String sBossReflect;
+    String sBossOverload;
+    String sBossPerfect;
+    String sBossPhase;
+    String sBossTitanBadge;
+    String sBossPhaseOf;
+    String sBossStatusBreak;
+    String sBossOverloadReady;
+    String sBossApproaching;
+    String sBossHintConduit;
+    String sBossHintReflect;
+    String sBossHintBomb;
+    String sRulesTabTitans;
+    String sBossPattern;
+    String sBossCounterplay;
+    String sBossStatDefeated;
+    String sBossStatPerfects;
+    String sBossStatReflects;
+    String sBossStatPhases;
+    String sBossBriefingTitle;
+    String sBossBriefingObjective;
+    final String[] sBossBriefingTactic = new String[4];
+    String sBossBriefingStart;
+    String sBossEmpWarning;
+    String sPickupReflect;
+
+    String sHudGuideTitle;
+    String sHudGuideBtn;
+    final String[] sHudGuideStepTitle = new String[5];
+    final String[] sHudGuideStepDesc = new String[5];
+    String sBtnNext;
+    String sBtnPrev;
+    String sBtnFinish;
 
     String getBossName(int kind) {
         switch (kind) {
@@ -641,9 +787,13 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
         targetHz = prefs.getInt("refresh_hz", 60) == 120 ? 120 : 60;
         languageTag = prefs.getString("language", "ru");
         tutorialDone = prefs.getBoolean("tutorial_done", false);
+        hudGuideDone = prefs.getBoolean("hud_guide_done", false);
         hintStarShown = prefs.getBoolean("hint_star", false);
         hintShieldShown = prefs.getBoolean("hint_shield", false);
         hintComboShown = prefs.getBoolean("hint_combo", false);
+        hintBossConduitShown = prefs.getBoolean("hint_boss_conduit", false);
+        hintBossReflectShown = prefs.getBoolean("hint_boss_reflect", false);
+        hintBossBombShown = prefs.getBoolean("hint_boss_bomb", false);
         fingerOffset = clamp(prefs.getFloat("finger_offset", OFFSET_DEFAULT),
                 OFFSET_MIN, OFFSET_MAX);
         controlMode = prefs.getInt("control_mode", CONTROL_ABOVE);
@@ -661,7 +811,24 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
 
         initPaints();
         initStars();
+        initBossPools();
         resetMenu();
+    }
+
+    /** Пулы боевых объектов: никаких new в боссовом цикле. */
+    void initBossPools() {
+        for (int i = 0; i < BossRules.BOSS_BULLET_CAP; i++) {
+            bossBulletPool.add(new BossBullet());
+        }
+        for (int i = 0; i < BossRules.ESSENCE_COUNT; i++) {
+            essenceOrbPool.add(new EssenceOrb());
+        }
+        for (int i = 0; i < BossRules.BOSS_CONDUIT_CAP; i++) {
+            bossConduitPool.add(new BossConduit());
+        }
+        for (int i = 0; i < 8; i++) {
+            bossTelegraphPool.add(new BossTelegraph());
+        }
     }
 
     // ---------- UI-токены ----------
@@ -704,7 +871,8 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     static final int B_VIBRATION = 16;
     static final int B_AGAIN = 17;
     static final int B_MENU = 18;
-    static final int B_REVIVE = 31;
+    // Keep revive away from the three mode hit ids (B_MODE .. B_MODE + 2).
+    static final int B_REVIVE = 33;
     static final int B_SLIDER = 19;
     static final int B_TUTORIAL = 20;
     static final int B_EMPTY_PLAY = 21;
@@ -728,12 +896,18 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     static final int B_RULES_TAB_BASICS = 82;
     static final int B_RULES_TAB_ASTEROIDS = 83;
     static final int B_RULES_TAB_BONUSES = 84;
+    static final int B_RULES_TAB_TITANS = 86;
     static final int B_LANGUAGE_RU = 70;
     static final int B_LANGUAGE_EN = 71;
     static final int B_HZ_60 = 72;
     static final int B_HZ_120 = 73;
     static final int B_MUSIC_VOLUME = 74;
     static final int B_SOUND_VOLUME = 75;
+    static final int B_HUD_GUIDE = 90;
+    static final int B_GUIDE_NEXT = 91;
+    static final int B_GUIDE_PREV = 92;
+    static final int B_GUIDE_CLOSE = 93;
+    static final int B_BOSS_ENGAGE = 94;
     static final int B_MODE = 30;     // + индекс режима
     static final int B_CONTROL = 40;  // + тип управления
     static final int B_TAB = 50;      // + вкладка скинов
@@ -875,6 +1049,7 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
         float splitY;
         int color;
         boolean passed;
+        boolean phaseScored;
         boolean mineArmed;
         boolean canSplit;
         boolean boss;
@@ -884,19 +1059,15 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
         float warnTimer;
     }
 
-    static class BossZone {
-        float x;
-        float y;
-        float fill;
-    }
-
     static class BossConduit {
         float x;
         float y;
+        float vx;
         float r = 42f;
         boolean active;
         float pulse;
         float appearAnim;
+        float life;
         int index;
     }
 
@@ -910,6 +1081,23 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
         int kind;
         float timer;
         boolean reflected;
+        boolean grazed;
+        /** Prism фаза 3: осколок через время раскалывается на два. */
+        boolean split;
+        float splitTimer;
+    }
+
+    static class BossTelegraph {
+        static final int LASER = 0;
+        static final int DASH = 1;
+        static final int RING = 2;
+        static final int GRID = 3;
+        int type;
+        float x;
+        float y;
+        float size;
+        float life;
+        float maxLife;
     }
 
     static class EssenceOrb {
@@ -1006,6 +1194,12 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
 
     /** См. {@link HudLayer}. */
     abstract void drawAnnounce(Canvas c);
+
+    /** См. {@link HudLayer}. */
+    abstract void drawBossApproachBanner(Canvas c);
+
+    /** См. {@link HudLayer}. */
+    abstract void drawHudGuide(Canvas c);
 
     /** См. {@link MenuScreen}. */
     abstract void layoutMenu();

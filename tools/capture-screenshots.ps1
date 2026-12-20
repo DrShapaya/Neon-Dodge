@@ -1,5 +1,5 @@
 param(
-    [string]$Apk = "dist\NeonDodge-1.9.apk",
+    [string]$Apk = "app\build\outputs\apk\debug\app-debug.apk",
     [string]$PackageName = "com.isaev.neondodge",
     [string]$Avd = "",
     [string]$OutDir = "screenshots",

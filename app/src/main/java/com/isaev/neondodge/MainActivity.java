@@ -38,9 +38,15 @@ public class MainActivity extends Activity {
     private RewardedAdLoader rewardedLoader;
     private RewardedAd rewardedAd;
     private boolean rewardedShowing;
+    private boolean adsReady;
+    /** Ширина, под которую уже запрошен баннер: при повороте он перезагружается. */
+    private int bannerLoadedWidth = -1;
 
     private static final String BANNER_AD_UNIT_ID = "R-M-20265890-3";
     private static final String REWARDED_AD_UNIT_ID = "R-M-20265890-2";
+    // One fixed row keeps the game viewport identical in menu, gameplay and
+    // Game Over; adaptive sticky creatives can otherwise change their height.
+    private static final int BANNER_HEIGHT_DP = 56;
 
     @Override
     protected void attachBaseContext(Context newBase) {
@@ -71,7 +77,7 @@ public class MainActivity extends Activity {
         super.onCreate(savedInstanceState);
         game = new GameView(this);
 
-        // Sticky banner gets its own row, so it never covers the game controls.
+        // Fixed banner gets its own row, so it never covers the game controls.
         // The game keeps all of its existing coordinate system in the remaining space.
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
@@ -79,14 +85,23 @@ public class MainActivity extends Activity {
         banner = new BannerAdView(this);
         root.addView(banner, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT));
+                dpToPx(BANNER_HEIGHT_DP)));
+        banner.addOnLayoutChangeListener((v, left, top, right, bottom,
+                                          oldLeft, oldTop, oldRight, oldBottom) -> {
+            int width = right - left;
+            if (adsReady && width > 0 && width != bannerLoadedWidth) {
+                loadBanner();
+            }
+        });
         root.addView(game, new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
         setContentView(root);
         applyImmersiveMode();
         registerBackHandler();
 
-        game.setOnApplyWindowInsetsListener((v, insets) -> {
+        // Баннер — отдельная строка сверху: системный top-inset применяем к root,
+        // игре достаётся только нижний отступ. Иначе статус-бар учитывался дважды.
+        root.setOnApplyWindowInsetsListener((v, insets) -> {
             int top;
             int bottom;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
@@ -98,12 +113,14 @@ public class MainActivity extends Activity {
                 top = insets.getSystemWindowInsetTop();
                 bottom = insets.getSystemWindowInsetBottom();
             }
-            game.setSafeInsets(top, bottom);
+            v.setPadding(0, top, 0, 0);
+            game.setSafeInsets(0, bottom);
             return insets;
         });
-        game.requestApplyInsets();
+        root.requestApplyInsets();
 
         YandexAds.initialize(this, () -> {
+            adsReady = true;
             loadBanner();
             loadRewarded();
         });
@@ -117,10 +134,18 @@ public class MainActivity extends Activity {
         if (widthPx <= 0) {
             widthPx = getResources().getDisplayMetrics().widthPixels;
         }
+        if (widthPx == bannerLoadedWidth) {
+            return;
+        }
+        bannerLoadedWidth = widthPx;
         int widthDp = Math.max(1, Math.round(widthPx
                 / getResources().getDisplayMetrics().density));
-        banner.setAdSize(BannerAdSize.sticky(this, widthDp));
+        banner.setAdSize(BannerAdSize.fixed(this, widthDp, BANNER_HEIGHT_DP));
         banner.loadAd(new AdRequest.Builder(BANNER_AD_UNIT_ID).build());
+    }
+
+    private int dpToPx(int dp) {
+        return Math.max(1, Math.round(dp * getResources().getDisplayMetrics().density));
     }
 
     private void loadRewarded() {

@@ -180,6 +180,26 @@ abstract class InfoScreens extends MenuScreen {
         }
         y += th * 2f + gap + 32f;
 
+        y = sectionLabel(c, sBossStatsTitle, y);
+        String[] bossValues = {
+                fmt(progress.bossesDefeated), fmt(progress.bossPerfects),
+                fmt(progress.bossReflects), fmt(progress.bossPhasesBroken)
+        };
+        String[] bossLabels = {sBossStatDefeated, sBossStatPerfects,
+                sBossStatReflects, sBossStatPhases};
+        float bossW = (r - l - gap) / 2f;
+        float bossH = 118f;
+        for (int i = 0; i < bossValues.length; i++) {
+            float bl = l + (i % 2) * (bossW + gap);
+            float bt = y + (i / 2) * (bossH + gap);
+            card(c, bl, bt, bl + bossW, bt + bossH, 0, false);
+            text(c, bossValues[i], bl + bossW / 2f, bt + 48f, 34f, C_GOLD,
+                    tfBlack, Paint.Align.CENTER);
+            text(c, bossLabels[i], bl + bossW / 2f, bt + 88f, 20f, UI_FOG,
+                    tfMed, Paint.Align.CENTER);
+        }
+        y += bossH * 2f + gap + 28f;
+
         int unlocked = 0;
         for (int i = 0; i < Progress.ACH_COUNT; i++) {
             if (progress.achUnlocked(i)) {
@@ -340,17 +360,8 @@ abstract class InfoScreens extends MenuScreen {
         float a = unlocked ? 1f : 0.35f;
         if (skinTab == 0) {
             int outer = SPHERE_OUTER[index];
-            int inner = SPHERE_INNER[index];
             drawGlow(c, cx, sy, 150f, outer, (int) (140f * a));
-            pFill.setColor(outer);
-            pFill.setAlpha((int) (240f * a));
-            c.drawCircle(cx, sy, 36f, pFill);
-            pFill.setColor(inner);
-            pFill.setAlpha((int) (255f * a));
-            c.drawCircle(cx, sy, 23f, pFill);
-            pFill.setColor(0xFFFFFFFF);
-            pFill.setAlpha((int) (255f * a));
-            c.drawCircle(cx, sy, 9f, pFill);
+            drawSphereStyle(c, cx, sy, 34f, index, a);
         } else {
             int col = TRAIL_COLORS[index];
             for (int k = 0; k < 7; k++) {
@@ -405,8 +416,8 @@ abstract class InfoScreens extends MenuScreen {
         float segH = 84f;
         float sy = top + 14f + segH / 2f;
         box(c, l, sy - segH / 2f, r, sy + segH / 2f, segH / 2f, 0xCC0A1226, UI_LINE);
-        float segW = (r - l - 12f) / 3f;
-        for (int i = 0; i < 3; i++) {
+        float segW = (r - l - 18f) / 4f;
+        for (int i = 0; i < 4; i++) {
             float sl = l + 6f + i * segW;
             float sr = sl + segW;
             boolean sel = rulesTab == i;
@@ -414,10 +425,13 @@ abstract class InfoScreens extends MenuScreen {
                 box(c, sl, sy - segH / 2f + 6f, sr, sy + segH / 2f - 6f,
                         (segH - 12f) / 2f, 0x305FF3FF, 0xCC5FF3FF);
             }
-            String tabName = i == 0 ? sRulesTabBasics : (i == 1 ? sRulesTabAsteroids : sRulesTabBonuses);
-            textC(c, tabName, (sl + sr) / 2f, sy, 25f,
+            String tabName = i == 0 ? sRulesTabBasics : (i == 1 ? sRulesTabAsteroids
+                    : (i == 2 ? sRulesTabBonuses : sRulesTabTitans));
+            textC(c, tabName, (sl + sr) / 2f, sy, 22f,
                     sel ? UI_INK : UI_FOG, tfCond, Paint.Align.CENTER);
-            addHit(B_RULES_TAB_BASICS + i, sl, sy - segH / 2f, sr, sy + segH / 2f);
+            addHit(i == 0 ? B_RULES_TAB_BASICS : (i == 1 ? B_RULES_TAB_ASTEROIDS
+                    : (i == 2 ? B_RULES_TAB_BONUSES : B_RULES_TAB_TITANS)),
+                    sl, sy - segH / 2f, sr, sy + segH / 2f);
         }
 
         float y = beginScroll(c, sy + segH / 2f + 16f);
@@ -428,12 +442,41 @@ abstract class InfoScreens extends MenuScreen {
             for (int i = 0; i < sAstName.length; i++) {
                 y = rulesAsteroid(c, l, r, i, y);
             }
-        } else {
+        } else if (rulesTab == 2) {
             for (int i = 0; i < 8; i++) {
                 y = rulesBonus(c, l, r, i, y);
             }
+        } else {
+            y = drawRulesTitans(c, l, r, y);
         }
         endScroll(c, y);
+    }
+
+    float drawRulesTitans(Canvas c, float l, float r, float y) {
+        y = sectionLabel(c, sBossStatsTitle, y);
+        float textW = r - l - 68f;
+        float lh = 31f;
+        for (int i = 0; i < BossSpec.ALL.length; i++) {
+            BossSpec spec = BossSpec.ALL[i];
+            String pat = String.format(java.util.Locale.getDefault(), sBossPattern, sBossPatternText[i]);
+            String cnt = String.format(java.util.Locale.getDefault(), sBossCounterplay, sBossCounterText[i]);
+            int pLines = countWrapped(pat, 23f, textW, tfMed);
+            int cLines = countWrapped(cnt, 23f, textW, tfMed);
+            float cardH = 148f + (pLines + cLines) * lh + 18f;
+            box(c, l, y, r, y + cardH, 22f, UI_SURFACE, withAlpha(spec.color, 0x66));
+            drawGlow(c, l + 66f, y + 74f, 110f, spec.color, 130);
+            drawBossPreview(c, l + 66f, y + 74f, 30f, i);
+            text(c, getBossName(i), l + 118f, y + 58f, 29f, UI_INK, tfBlack, Paint.Align.LEFT);
+            text(c, String.format(java.util.Locale.getDefault(), sBossPhase, 1)
+                    + "–3 · 3–5 HP",
+                    l + 118f, y + 94f, 21f, spec.color, tfBold, Paint.Align.LEFT);
+            float ty = y + 142f;
+            drawWrapped(c, pat, l + 34f, ty, 23f, textW, UI_FOG, tfMed, Paint.Align.LEFT, lh);
+            ty += pLines * lh + 10f;
+            drawWrapped(c, cnt, l + 34f, ty, 23f, textW, UI_INK, tfMed, Paint.Align.LEFT, lh);
+            y += cardH + 14f;
+        }
+        return y;
     }
 
     float drawRulesBasics(Canvas c, float l, float r, float y) {
@@ -537,7 +580,9 @@ abstract class InfoScreens extends MenuScreen {
             return;
         }
         float a = clamp(toastTimer / 0.45f, 0f, 1f);
-        float y = insetTop + (state == ST_PLAY ? 330f : 200f);
+        float y = insetTop + (state == ST_PLAY
+                ? ((bossSys.hudBarVisible() || combo >= 2) ? 426f : 335f)
+                : 200f);
         float tw = Math.min(W - 2f * UI_PAD, measure(toastText, 26f, tfBold) + 110f);
         box(c, W / 2f - tw / 2f, y - 38f, W / 2f + tw / 2f, y + 38f, 38f,
                 Color.argb((int) (240f * a), 24, 36, 80),

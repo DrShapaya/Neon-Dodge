@@ -243,7 +243,13 @@ abstract class MenuScreen extends HudLayer {
                 + (progress.canUpgradeBossMultiplier() ? 1 : 0)
                 + (progress.canUpgradeLevelMultiplier() ? 1 : 0)
                 + (progress.canUpgradeBonusDuration() ? 1 : 0)
-                + (progress.canUpgradeTempMultiplier() ? 1 : 0);
+                + (progress.canUpgradeTempMultiplier() ? 1 : 0)
+                + (progress.canUpgradeComboTime() ? 1 : 0)
+                + (progress.canUpgradeShieldCap() ? 1 : 0)
+                + (progress.canUpgradeMagnetRadius() ? 1 : 0)
+                + (progress.canUpgradeEmergencyPhase() ? 1 : 0)
+                + (progress.canUpgradeSecondWind() ? 1 : 0)
+                + (progress.canUpgradeConduitBoost() ? 1 : 0);
         float k = mPodScale;
         float row1 = mHeroY - 150f * k;
         float row2 = mHeroY + 95f * k;
@@ -529,7 +535,7 @@ abstract class MenuScreen extends HudLayer {
             int nextEssPct = essPct + 20;
             y = drawWorkshopCard(c, y, sWorkshopEssenceBoost, progress.bossMultiplierUpgradeLevel,
                     Progress.WORKSHOP_MAX_5,
-                    String.format(sWorkshopEssenceBoostStep, essPct),
+                    String.format(sWorkshopEssenceBoostStep, essPct, fmtMult(progress.bossMultiplier())),
                     "+" + nextEssPct + "%",
                     true, progress.bossMultiplierUpgradeCost(),
                     progress.canUpgradeBossMultiplier(),

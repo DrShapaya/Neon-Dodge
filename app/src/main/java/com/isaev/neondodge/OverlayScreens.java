@@ -232,6 +232,16 @@ abstract class OverlayScreens extends InfoScreens {
         textC(c, sReplayTutorial, l + 36f, y + h / 2f, 29f, UI_INK, tfMed, Paint.Align.LEFT);
         iconReplay(c, r - 56f, y + h / 2f, 20f, UI_FOG);
         addHit(B_TUTORIAL, l, y, r, y + h);
+        y += h + 20f;
+
+        boolean downGuide = pressed(B_HUD_GUIDE);
+        card(c, l, y, r, y + h, 0, false);
+        if (downGuide) {
+            box(c, l, y, r, y + h, 28f, 0x18FFFFFF, 0);
+        }
+        textC(c, sHudGuideBtn, l + 36f, y + h / 2f, 29f, C_CYAN, tfBold, Paint.Align.LEFT);
+        iconSpark(c, r - 56f, y + h / 2f, 18f, C_CYAN);
+        addHit(B_HUD_GUIDE, l, y, r, y + h);
         y += h + 40f;
 
         if (versionName != null && versionName.length() > 0) {

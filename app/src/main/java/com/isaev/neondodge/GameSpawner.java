@@ -110,63 +110,301 @@ abstract class GameSpawner extends GameAudio {
         obstacles.add(o);
     }
 
-    void spawnBossConduits(int phase) {
-        bossConduits.clear();
-        int count = (phase <= 1) ? 3 : 2;
-        float minY = Math.max(630f, insetTop + 600f);
-        float maxY = Math.min(worldH - 260f, groundY() - 70f);
+    /** Три безопасных узла перегрузки: не под игроком, не поверх босса и не ближе 160 px друг к другу. */
+    void spawnBossConduits() {
+        clearBossConduits();
+        bossConduitExpected = 0;
+        final int count = BossRules.CONDUIT_COUNT;
+        float minY = Math.max(660f, insetTop + 620f);
+        float maxY = Math.min(worldH - 240f, groundY() - 60f);
+        if (maxY <= minY) {
+            maxY = minY + 120f;
+        }
         float laneHeight = (maxY - minY) / count;
+        Obs boss = findBossObs();
 
         for (int i = 0; i < count; i++) {
-            BossConduit c = new BossConduit();
+            BossConduit c = obtainBossConduit();
             c.index = i;
             c.active = false;
             c.pulse = 0f;
             c.appearAnim = 0f;
             c.r = 44f;
+            c.vx = ((i & 1) == 0 ? 1f : -1f) * (58f + Math.min(6, bossSys.stage) * 10f);
+            float eliteShorten = bossSys.eliteTier * 0.75f;
+            c.life = Math.max(9f, BossRules.CONDUIT_LIFETIME_MIN - eliteShorten)
+                    + gameRnd.nextFloat() * Math.max(1f,
+                    BossRules.CONDUIT_LIFETIME_MAX - BossRules.CONDUIT_LIFETIME_MIN);
             float laneY = minY + i * laneHeight + laneHeight * 0.5f;
-            c.y = laneY + (gameRnd.nextFloat() - 0.5f) * 60f;
-            if (count == 2) {
-                if (i == 0) {
-                    c.x = 220f + gameRnd.nextFloat() * 160f;
-                } else {
-                    c.x = W - 220f - gameRnd.nextFloat() * 160f;
-                }
-            } else {
-                if (i == 0) {
-                    c.x = 200f + gameRnd.nextFloat() * 120f;
-                } else if (i == 1) {
-                    c.x = W / 2f + (gameRnd.nextFloat() - 0.5f) * 120f;
-                } else {
-                    c.x = W - 200f - gameRnd.nextFloat() * 120f;
-                }
-            }
+            placeConduit(c, laneY, minY, maxY, boss);
             bossConduits.add(c);
             explode(c.x, c.y, 14, C_CYAN);
         }
     }
 
-    void cleanBossState() {
-        bossActive = false;
-        bossHp = 3;
-        bossStunTimer = 0f;
-        bossLaserAimTimer = 0f;
-        bossLaserFireTimer = 0f;
-        bossDashWarnTimer = 0f;
-        bossDashTimer = 0f;
-        bossSlowMoTimer = 0f;
-        bossDeathPhase = 0;
-        bossDeathTimer = 0f;
-        conduitArcTimer = 0f;
-        bossBullets.clear();
-        bossConduits.clear();
-        essenceOrbs.clear();
-        bossZone = null;
-        bossZonesCompleted = 0;
-        bossZoneTimer = 0f;
+    BossConduit obtainBossConduit() {
+        if (bossConduitPool.isEmpty()) {
+            return new BossConduit();
+        }
+        return bossConduitPool.remove(bossConduitPool.size() - 1);
     }
 
-    void spawnBoss(int minute) {
+    void clearBossConduits() {
+        for (int i = bossConduits.size() - 1; i >= 0; i--) {
+            BossConduit c = bossConduits.get(i);
+            if (bossConduitPool.size() < BossRules.BOSS_CONDUIT_CAP) {
+                bossConduitPool.add(c);
+            }
+        }
+        bossConduits.clear();
+    }
+
+    BossBullet obtainBossBullet() {
+        if (bossBullets.size() >= BossRules.BOSS_BULLET_CAP) {
+            // Сохраняем отражаемые ядра и убираем самый старый обычный снаряд.
+            int oldest = -1;
+            float oldestTimer = -1f;
+            for (int i = 0; i < bossBullets.size(); i++) {
+                BossBullet candidate = bossBullets.get(i);
+                if (!candidate.reflected && candidate.kind == BULLET_NORMAL
+                        && candidate.timer > oldestTimer) {
+                    oldest = i;
+                    oldestTimer = candidate.timer;
+                }
+            }
+            if (oldest < 0) return null;
+            removeBossBullet(oldest);
+        }
+        BossBullet b;
+        if (bossBulletPool.isEmpty()) {
+            b = new BossBullet();
+        } else {
+            b = bossBulletPool.remove(bossBulletPool.size() - 1);
+        }
+        b.reflected = false;
+        b.grazed = false;
+        b.timer = 0f;
+        b.kind = BULLET_NORMAL;
+        b.split = false;
+        b.splitTimer = 0f;
+        return b;
+    }
+
+    void removeBossBullet(int index) {
+        BossBullet b = bossBullets.remove(index);
+        if (bossBulletPool.size() < BossRules.BOSS_BULLET_CAP) {
+            bossBulletPool.add(b);
+        }
+    }
+
+    void addBossBullet(BossBullet bullet) {
+        if (bullet == null) return;
+        if (state != ST_PLAY) {
+            if (bossBulletPool.size() < BossRules.BOSS_BULLET_CAP) {
+                bossBulletPool.add(bullet);
+            }
+            return;
+        }
+        float minDistance = 120f + bullet.r + PLAYER_R;
+        if (dist2(bullet.x, bullet.y, px, py) < minDistance * minDistance) {
+            float dx = bullet.x - px;
+            float dy = bullet.y - py;
+            float d = (float) Math.sqrt(dx * dx + dy * dy);
+            if (d < 1f) {
+                dx = 0f;
+                dy = -1f;
+                d = 1f;
+            }
+            bullet.x = clamp(px + dx / d * minDistance, bullet.r, W - bullet.r);
+            bullet.y = py + dy / d * minDistance;
+        }
+        bullet.timer = 0f;
+        bossBullets.add(bullet);
+    }
+
+    BossTelegraph obtainBossTelegraph() {
+        if (bossTelegraphPool.isEmpty()) return null;
+        return bossTelegraphPool.remove(bossTelegraphPool.size() - 1);
+    }
+
+    void queueBossTelegraph(int type, float x, float y, float size, float duration) {
+        if (state != ST_PLAY) return;
+        BossTelegraph t = obtainBossTelegraph();
+        if (t == null) return;
+        t.type = type;
+        t.x = x;
+        t.y = y;
+        t.size = size;
+        t.life = duration;
+        t.maxLife = duration;
+        bossTelegraphs.add(t);
+    }
+
+    void clearBossTelegraphs() {
+        for (int i = bossTelegraphs.size() - 1; i >= 0; i--) {
+            bossTelegraphPool.add(bossTelegraphs.remove(i));
+        }
+    }
+
+    void clearBossBullets() {
+        for (int i = bossBullets.size() - 1; i >= 0; i--) {
+            BossBullet b = bossBullets.get(i);
+            if (bossBulletPool.size() < BossRules.BOSS_BULLET_CAP) {
+                bossBulletPool.add(b);
+            }
+        }
+        bossBullets.clear();
+    }
+
+    EssenceOrb obtainEssenceOrb() {
+        if (essenceOrbPool.isEmpty()) {
+            return new EssenceOrb();
+        }
+        return essenceOrbPool.remove(essenceOrbPool.size() - 1);
+    }
+
+    void clearEssenceOrbs() {
+        for (int i = essenceOrbs.size() - 1; i >= 0; i--) {
+            EssenceOrb orb = essenceOrbs.get(i);
+            if (essenceOrbPool.size() < BossRules.ESSENCE_COUNT) {
+                essenceOrbPool.add(orb);
+            }
+        }
+        essenceOrbs.clear();
+    }
+
+    Obs findBossObs() {
+        for (int i = 0; i < obstacles.size(); i++) {
+            if (obstacles.get(i).boss) {
+                return obstacles.get(i);
+            }
+        }
+        return null;
+    }
+
+    void placeConduit(BossConduit c, float laneY, float minY, float maxY, Obs boss) {
+        float margin = c.r + 30f;
+        for (int attempt = 0; attempt < 48; attempt++) {
+            float x = margin + gameRnd.nextFloat() * Math.max(1f, W - 2f * margin);
+            float y = clamp(laneY + (gameRnd.nextFloat() - 0.5f) * 90f, minY, maxY);
+            if (conduitSpotIsSafe(x, y, c.r, boss)) {
+                c.x = x;
+                c.y = y;
+                return;
+            }
+        }
+        // Детерминированный запасной вариант: уводим узел в сторону от игрока.
+        float dir = px < W / 2f ? 1f : -1f;
+        c.x = clamp(px + dir * 280f, margin, W - margin);
+        c.y = clamp(laneY, minY, maxY);
+    }
+
+    boolean conduitSpotIsSafe(float x, float y, float r, Obs boss) {
+        if (dist2(x, y, px, py) < 260f * 260f) {
+            return false;
+        }
+        if (boss != null) {
+            float gap = boss.r + r + 50f;
+            if (dist2(x, y, boss.x, boss.y) < gap * gap) {
+                return false;
+            }
+        }
+        for (int i = 0; i < bossConduits.size(); i++) {
+            BossConduit other = bossConduits.get(i);
+            if (dist2(x, y, other.x, other.y) < 160f * 160f) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    void resetBossTimers() {
+        bossWobble = 0f;
+        bossLaserAimTimer = 0f;
+        bossLaserFireTimer = 0f;
+        bossLaserDual = false;
+        bossLaserAngle = 90f;
+        bossLaserTargetX = W / 2f;
+        bossLaserTargetY = worldH;
+        bossDashWarnTimer = 0f;
+        bossDashTimer = 0f;
+        bossDashLegsLeft = 0;
+        bossDashImpacted = false;
+        bossStrikeFlashTimer = 0f;
+        bossBarrierWarnTimer = 0f;
+        bossBarrierFireTimer = 0f;
+        bossBarrierCooldown = 0f;
+        bossBarrierAlt = false;
+        bossSpiralTimer = 0f;
+        bossSpiralAngle = 0f;
+        bossRingTelegraphTimer = 0f;
+        bossRingCooldown = 0f;
+        bossRingPending = false;
+        bossCoreTimer = 0f;
+        bossPullPulseTimer = 0f;
+        bossGridTelegraphTimer = 0f;
+        bossGridFireTimer = 0f;
+        bossGridCooldown = 0f;
+        bossGridPending = false;
+        bossGridAlt = false;
+        bossTurretAngle = 0f;
+        bossTurretTimer = 0f;
+        bossMineTimer = 0f;
+        bossSlowMoTimer = 0f;
+        bossDeathTimer = 0f;
+        bossConduitExpected = 0;
+        conduitArcTimer = 0f;
+    }
+
+    void cleanBossState() {
+        int stageCounter = bossSys.stage;
+        for (int i = obstacles.size() - 1; i >= 0; i--) {
+            if (obstacles.get(i).boss) {
+                obstacles.remove(i);
+            }
+        }
+        bossSys.reset();
+        // cleanBossState завершает бой, но номер титана в забеге сохраняется.
+        bossSys.stage = stageCounter;
+        resetBossTimers();
+        clearBossBullets();
+        clearBossTelegraphs();
+        clearBossConduits();
+        clearEssenceOrbs();
+        bossEssenceTotal = BossRules.ESSENCE_COUNT;
+        bossEssenceAbsorbed = 0;
+        scoreRollupBonus = 0f;
+        scoreRollupCurrent = 0f;
+        scoreRollupNeonBonus = 0f;
+        neonRollupCurrent = 0f;
+        scoreRollupTimer = 0f;
+        bossPerfectToastDelay = 0f;
+        bossRollupShown = -1;
+        bossRollupScoreText = "+0";
+        bossAnnounceName = "";
+        bossGhostHp = 3f;
+        bossGhostDelay = 0f;
+        bossBreakFlash = 0f;
+        bossEnterTimer = 0f;
+        bossHudStage = -1;
+        bossHudPhase = -1;
+        bossHudName = "";
+        bossHudTitle = "";
+        bossHudBadge = "";
+        bossHudPhaseText = "";
+        bossApproachingWarning = false;
+        bossWarnTimer = 0f;
+        bossCardTimer = 0f;
+        bossBriefingDismissed = false;
+    }
+
+    void spawnBoss(int stage) {
+        if (bossSys.active()) {
+            bossPending = true;
+            bossQueueTimer = 8f;
+            return;
+        }
+        stage = Math.max(1, stage);
         // Очистить все падающие обычные камни
         for (int i = obstacles.size() - 1; i >= 0; i--) {
             Obs obs = obstacles.get(i);
@@ -182,34 +420,43 @@ abstract class GameSpawner extends GameAudio {
         shake = 25f;
         playSound(sndPower, 0.8f);
 
-        int stage = minute / 2;
-        bossKind = (stage - 1) % 4;
-        bossActive = true;
-        bossHp = 3;
-        bossMaxHp = 3;
-        bossStunTimer = 0f;
-        bossWobble = 0f;
-        bossLaserAimTimer = 0f;
-        bossLaserFireTimer = 0f;
-        bossDashWarnTimer = 0f;
-        bossDashTimer = 0f;
-        bossSpiralTimer = 0f;
-        bossSpiralAngle = 0f;
-        bossDeathPhase = 0;
-        bossDeathTimer = 0f;
-        bossSlowMoTimer = 0f;
-        conduitArcTimer = 0f;
+        int bossKind = (runBossSeed + stage - 1) % 4;
+        bossSys.start(stage, bossKind);
+        bossGhostHp = bossSys.hp;
+        bossGhostDelay = 0f;
+        bossBreakFlash = 0f;
+        bossEnterTimer = 0f;
+        bossApproachingWarning = false;
+        bossWarnTimer = 0f;
+        bossBriefingDismissed = true;
+        bossCardTimer = 0f;
+        bossHudStage = -1;
+        bossHudPhase = -1;
+        bossHudName = "";
+        bossHudTitle = "";
+        bossHudBadge = "";
+        bossHudPhaseText = "";
+        bossOverloadShown = -1;
+        bossOverloadText = "0%";
+        resetBossTimers();
         scoreRollupBonus = 0f;
         scoreRollupCurrent = 0f;
+        scoreRollupNeonBonus = 0f;
+        neonRollupCurrent = 0f;
         scoreRollupTimer = 0f;
-        bossBullets.clear();
-        essenceOrbs.clear();
+        bossPerfectToastDelay = 0f;
+        bossEssenceAbsorbed = 0;
+        clearBossBullets();
+        clearBossTelegraphs();
+        clearEssenceOrbs();
+        clearBossConduits();
 
         Obs o = new Obs();
         o.boss = true;
         o.bossStage = stage;
         o.type = T_ARMOR;
-        o.color = BOSS_COLORS[(stage - 1) % BOSS_COLORS.length];
+        // Цвет привязан к типу титана, а не к порядковому номеру стадии.
+        o.color = BOSS_COLORS[bossSys.kind % BOSS_COLORS.length];
         o.r = 90f + Math.min(6, stage) * 6f;
         o.x = W / 2f;
         o.y = -o.r - 40f;
@@ -221,11 +468,14 @@ abstract class GameSpawner extends GameAudio {
         o.bossShotTimer = 1.3f;
         obstacles.add(o);
 
-        spawnBossConduits(bossHp);
-
-        bossAnnounceName = getBossName(bossKind);
+        bossAnnounceName = getBossName(bossSys.kind) + " · " + stage;
         announceTimer = 2.8f;
         toast(sBossWarningTitle + ": " + bossAnnounceName);
+        if (stage == 1 && !hintBossConduitShown) {
+            hintBossConduitShown = true;
+            prefs.edit().putBoolean("hint_boss_conduit", true).apply();
+            toast(sBossHintConduit);
+        }
     }
 
     void spawnSplitFragments(Obs parent) {
@@ -250,23 +500,40 @@ abstract class GameSpawner extends GameAudio {
     }
 
     int pickObstacleType() {
-        // Новые механики вводятся постепенно, чтобы первые секунды оставались читаемыми.
-        if (elapsed < 20f) {
+        // Во время активного события арены смещаем спавн в сторону сигнатурных угроз волны.
+        if (runEventKind == RE_MINE_STORM) {
+            float r = gameRnd.nextFloat();
+            if (r < 0.65f) return T_MINE;
+            if (r < 0.82f) return T_ARMOR;
+        } else if (runEventKind == RE_SPLIT_FIELD) {
+            if (gameRnd.nextFloat() < 0.70f) return T_SPLIT;
+        } else if (runEventKind == RE_BLUE_RUSH) {
+            float r = gameRnd.nextFloat();
+            if (r < 0.56f) return T_BLUE;
+            if (r < 0.86f) return T_ORANGE;
+        } else if (runEventKind == RE_STAR_FALL) {
+            float r = gameRnd.nextFloat();
+            if (r < 0.55f) return T_GREEN;
+            if (r < 0.80f) return T_BLUE;
+        } else if (runEventKind == RE_GRAVITY_SURGE) {
+            float r = gameRnd.nextFloat();
+            if (r < 0.42f && countType(T_GRAVITY) < 2) return T_GRAVITY;
+            if (r < 0.80f) return T_VIOLET;
+        } else if (runEventKind == RE_SOLAR_FLARE) {
+            float r = gameRnd.nextFloat();
+            if (r < 0.46f) return T_ORANGE;
+            if (r < 0.78f) return T_RED;
+        }
+
+        // Новые механики вводятся бодро, чтобы уже на первой минуте был драйв.
+        if (elapsed < 12f) {
             return gameRnd.nextInt(3);
         }
-        if (elapsed < 45f) {
+        if (elapsed < 26f) {
             return gameRnd.nextInt(5);
         }
-        if (elapsed < 75f) {
+        if (elapsed < 42f) {
             return gameRnd.nextInt(7);
-        }
-        // Late events keep the full roster readable while biasing the active
-        // pattern toward its signature obstacle for the whole 15-second phase.
-        if (runEventKind == RE_MINE_STORM && gameRnd.nextFloat() < 0.68f) {
-            return T_MINE;
-        }
-        if (runEventKind == RE_SPLIT_FIELD && gameRnd.nextFloat() < 0.68f) {
-            return T_SPLIT;
         }
         float v = gameRnd.nextFloat();
         if (v < 0.14f) {
@@ -400,18 +667,45 @@ abstract class GameSpawner extends GameAudio {
         playSound(sndHit, 0.9f + rnd.nextFloat() * 0.25f);
         buzz(45);
         if (lives <= 0) {
-            if (!emergencyPhaseUsed && progress.hasEmergencyPhase()) {
-                emergencyPhaseUsed = true;
-                lives = 1;
-                invuln = progress.emergencyPhaseDuration();
-                phaseTimer = invuln;
-                toast(sWorkshopEmergencyPhase);
-                playSound(sndPower, 1.4f);
-                flash = 0.7f;
+            if (tryEmergencyPhase()) {
                 return;
             }
             gameOver();
         }
+    }
+
+    /** Аварийный сдвиг: спасает от смертельного удара 1 раз за забег, очищая зону вокруг сферы. */
+    boolean tryEmergencyPhase() {
+        if (emergencyPhaseUsed || !progress.hasEmergencyPhase()) {
+            return false;
+        }
+        emergencyPhaseUsed = true;
+        lives = 1;
+        invuln = progress.emergencyPhaseDuration();
+        phaseTimer = invuln;
+        float clearR2 = 280f * 280f;
+        for (int i = obstacles.size() - 1; i >= 0; i--) {
+            Obs obs = obstacles.get(i);
+            if (!obs.boss && dist2(obs.x, obs.y, px, py) <= clearR2) {
+                explode(obs.x, obs.y, 12, C_MAGENTA);
+                obstacles.remove(i);
+            }
+        }
+        for (int i = bossBullets.size() - 1; i >= 0; i--) {
+            BossBullet b = bossBullets.get(i);
+            if (!b.reflected && dist2(b.x, b.y, px, py) <= clearR2) {
+                explode(b.x, b.y, 8, C_MAGENTA);
+                removeBossBullet(i);
+            }
+        }
+        bombWaveOriginX = px;
+        bombWaveOriginY = py;
+        bombWaveTimer = BOMB_WAVE_DURATION * 0.75f;
+        toast(sEmergencyShiftTriggered);
+        playSound(sndPower, 1.4f);
+        flash = 0.7f;
+        shake = Math.max(shake, 26f);
+        return true;
     }
 
     /** A hit still costs the score multiplier, but keeps half of close-play progress. */
@@ -487,6 +781,11 @@ abstract class GameSpawner extends GameAudio {
                 bombWaveTimer = BOMB_WAVE_DURATION;
                 resolveBomb(p.x, p.y);
                 toast(sBombActive);
+                if (!hintBossBombShown) {
+                    hintBossBombShown = true;
+                    prefs.edit().putBoolean("hint_boss_bomb", true).apply();
+                    toast(sBossHintBomb);
+                }
                 buzz(28);
                 break;
 
@@ -540,6 +839,10 @@ abstract class GameSpawner extends GameAudio {
 
     void holdGameOverForRevive() {
         setKeepScreenOn(false);
+        bossPending = false;
+        bossQueueTimer = 0f;
+        cleanBossState();
+        bossSys.stage = 0;
         runPrevBest = progress.bestForMode(mode);
         newRecord = (int) score > runPrevBest;
         revivePending = true;
@@ -555,7 +858,10 @@ abstract class GameSpawner extends GameAudio {
     /** Permanently records the run after revive was declined or used. */
     void finishGameOver() {
         setKeepScreenOn(false);
+        bossPending = false;
+        bossQueueTimer = 0f;
         cleanBossState();
+        bossSys.stage = 0;
         if (!scoreBanked) {
             runPrevBest = progress.bestForMode(mode);
             newRecord = (int) score > runPrevBest;
@@ -707,14 +1013,19 @@ abstract class GameSpawner extends GameAudio {
         scoreBanked = false;
         revivePending = false;
         reviveUsed = false;
-        shieldCharges = 0;
+        shieldCharges = hardcoreMode ? 0 : progress.startingShieldCharges();
         magnetTimer = 0f;
         slowTimer = 0f;
         phaseTimer = 0f;
         doubleTimer = 0f;
         spawnPauseTimer = 0f;
-        lastBossMinute = 0;
+        nextBossAt = BOSS_INTERVAL;
+        runBossSeed = progress.bossesDefeated == 0 ? 0
+                : Math.abs(progress.runs + progress.bossesDefeated) % 4;
+        bossPending = false;
+        bossQueueTimer = 0f;
         cleanBossState();
+        bossSys.stage = 0;
         toastTimer = 0f;
         toastText = "";
         resumeTimer = 0f;
@@ -731,14 +1042,19 @@ abstract class GameSpawner extends GameAudio {
         py = groundY();
         targetY = py;
 
-        spawnTimer = 1.0f;
-        coinTimer = 2.0f;
+        spawnTimer = 0.85f;
+        coinTimer = 1.6f;
         heartTimer = 18f;
         trailTimer = 0f;
-        specialTimer = 12f + gameRnd.nextFloat() * 6f;
+        specialTimer = 11f + gameRnd.nextFloat() * 5f;
         runEventKind = RE_NONE;
+        runEventSeq = 1 + gameRnd.nextInt(RE_COUNT - 1);
         runEventLeft = 0f;
         runEventTimer = 0f;
+        runEventWaveTimer = 0f;
+        flareWarnTimer = 0f;
+        flareFireTimer = 0f;
+        flareCooldown = 0f;
         checkTimer = 0f;
         saveTimer = 5f;
 
@@ -799,11 +1115,18 @@ abstract class GameSpawner extends GameAudio {
         phaseTimer = 0f;
         doubleTimer = 0f;
         spawnPauseTimer = 0f;
-        lastBossMinute = 0;
+        nextBossAt = BOSS_INTERVAL;
+        bossPending = false;
+        bossQueueTimer = 0f;
         cleanBossState();
+        bossSys.stage = 0;
         runEventKind = RE_NONE;
         runEventLeft = 0f;
         runEventTimer = 0f;
+        runEventWaveTimer = 0f;
+        flareWarnTimer = 0f;
+        flareFireTimer = 0f;
+        flareCooldown = 0f;
         toastTimer = 0f;
         px = W / 2f;
         targetX = px;
@@ -966,17 +1289,26 @@ abstract class GameSpawner extends GameAudio {
         for (int i = obstacles.size() - 1; i >= 0; i--) {
             Obs o = obstacles.get(i);
             if (o.boss) {
-                // Бомба оглушает босса и сбивает его выстрелы, но не уничтожает босса мгновенно
+                // Бомба оглушает босса, бьёт дугой перегрузки и сбивает текущую атаку
                 o.bounceFlash = 1f;
-                bossStunTimer = Math.max(bossStunTimer, 1.3f);
+                conduitArcX = bx;
+                conduitArcY = by;
+                conduitArcTimer = 0.55f;
+                bossSys.addOverload(BossRules.bombOverload());
+                bossSys.stun = Math.max(bossSys.stun, 0.7f);
+                bossSys.recoil = Math.max(bossSys.recoil, 0.35f);
                 o.bossShotTimer = Math.max(o.bossShotTimer, 2.0f);
+                bossLaserAimTimer = 0f;
+                bossLaserFireTimer = 0f;
+                bossDashWarnTimer = 0f;
+                bossDashTimer = 0f;
                 continue;
             }
             explode(o.x, o.y, 12, o.color);
             cleared++;
             obstacles.remove(i);
         }
-        bossBullets.clear();
+        clearBossBullets();
         spawnPauseTimer = 1.1f;
         flash = 0.40f;
         shake = 26f;
