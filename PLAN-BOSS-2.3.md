@@ -404,7 +404,7 @@ final class BossSystem {
 - `MainActivity.java` — GameView больше не получает верхний системный inset поверх отдельной строки баннера; меню и HUD доходят до рекламы без двойного зазора.
 - `GameCore.java`, `GameView.java` — исправлена коллизия hit-id Hardcore с кнопкой возрождения.
 - `BossRules.java`, `GameLoop.java` — итоговая скорость снаряда ограничена 520 после всех множителей; добавлены тесты на clamp и ID.
-- `store/listing-ru.md`, `store/checklist.md` — обновлены под 2.3.2 и единый пользовательский список изменений после 1.3.
+- `store/listing-ru.md`, `store/checklist.md` — обновлены под 2.4 и единый пользовательский список изменений после 1.3.
 - `store/cards/*.png`, `store/screenshots/*.png` — пересозданы из актуальных экранов APK без старых заданий, Hardcore x5 и рекламного баннера в mockup-экранах.
 
 Проверки:

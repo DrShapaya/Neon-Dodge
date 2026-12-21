@@ -19,7 +19,7 @@
 | --- | --- |
 | Название | Neon Dodge |
 | Пакет | `com.isaev.neondodge` |
-| Версия | 2.3.2 (`versionCode = 25`) |
+| Версия | 2.4 (`versionCode = 26`) |
 | Платформа | Android 8.0+ (minSdk 26) |
 | targetSdk | 36 (Android 16) |
 | Технологии | Java, Android SDK, Canvas, Choreographer |
@@ -563,7 +563,7 @@ SHA-256 готового APK:
 
 ## 9. Публикация в RuStore
 
-Текущий релиз: `dist/NeonDodge-2.3.2.apk` (`versionCode` = 25, `versionName` = 2.3.2).
+Текущий релиз: `dist/NeonDodge-2.4.apk` (`versionCode` = 26, `versionName` = 2.4).
 
 - Иконка 512×512, непрозрачный фон по всей площади.
 - Четыре скриншота 1080×1920 сняты из APK на Android-эмуляторе и включены

@@ -1,4 +1,4 @@
-# Описание для RuStore — Neon Dodge 2.3.2
+# Описание для RuStore — Neon Dodge 2.4
 
 ## Название (до 30 символов)
 Neon Dodge

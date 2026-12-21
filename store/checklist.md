@@ -1,16 +1,16 @@
-# Чек-лист публикации Neon Dodge 2.3.2 в RuStore
+# Чек-лист публикации Neon Dodge 2.4 в RuStore
 
 ## 1. Готово в репозитории
 
-- [x] APK 2.3.2 собран, `versionCode = 25`, `versionName = 2.3.2`
+- [x] APK 2.4 собран, `versionCode = 26`, `versionName = 2.4`
 - [x] Подпись релиза настроена для v1 + v2 + v3
 - [x] Иконка 512×512 (`store/icon-512.png`)
 - [x] Четыре актуальные промо-карточки 1080×1920 (`store/screenshots/`)
-- [x] Описание карточки обновлено под 2.3.2 (`store/listing-ru.md`)
+- [x] Описание карточки обновлено под 2.4 (`store/listing-ru.md`)
 - [x] Политика конфиденциальности (`store/privacy-policy-ru.md`)
 - [x] В карточках нет упоминаний удалённого «Испытания дня», Hardcore x5 или отсутствия рекламы
 - [x] В Git версионируются Markdown-тексты и скриншоты карточки
-- [ ] Релизный APK скопирован в `dist/NeonDodge-2.3.2.apk`
+- [ ] Релизный APK скопирован в `dist/NeonDodge-2.4.apk`
 
 ## 2. Перед отправкой в RuStore
 
@@ -23,7 +23,7 @@
 
 ## 3. Загрузка карточки
 
-1. Загрузить `dist/NeonDodge-2.3.2.apk`.
+1. Загрузить `dist/NeonDodge-2.4.apk`.
 2. Заполнить название, краткое и полное описание из `listing-ru.md`.
 3. Загрузить `store/icon-512.png`.
 4. Загрузить 4 промо-карточки из `store/screenshots/`.
@@ -35,10 +35,10 @@
 
 ```powershell
 & "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.1.0\apksigner.bat" `
-  verify --min-sdk-version 26 --verbose dist\NeonDodge-2.3.2.apk
+  verify --min-sdk-version 26 --verbose dist\NeonDodge-2.4.apk
 
 & "$env:LOCALAPPDATA\Android\Sdk\build-tools\36.1.0\aapt2.exe" `
-  dump badging dist\NeonDodge-2.3.2.apk | Select-Object -First 1
+  dump badging dist\NeonDodge-2.4.apk | Select-Object -First 1
 ```
 
-Ожидается: `package name='com.isaev.neondodge' versionCode='25' versionName='2.3.2'`.
+Ожидается: `package name='com.isaev.neondodge' versionCode='26' versionName='2.4'`.
