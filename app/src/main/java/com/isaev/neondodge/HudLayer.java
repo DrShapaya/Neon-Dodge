@@ -14,25 +14,32 @@ abstract class HudLayer extends UiKit {
         super(context);
     }
 
+    private LinearGradient scoreGradient;
+    private boolean scoreGradientGold;
+
     void drawHud(Canvas c) {
         float top = insetTop;
         float hy = top + 66f;
 
         // Счёт — Unbounded; под ним полоса «до рекорда», золотая после рекорда.
         updateShownScore();
-        textGlow(c, shownScoreText, W / 2f, top + 112f, 96f,
+        float scoreSize = Math.min(96f, 96f * 500f / Math.max(1f, textWidth(shownScoreText, 96f, tfDisplay)));
+        textGlow(c, shownScoreText, W / 2f, top + 112f - (96f - scoreSize) * 0.36f, scoreSize,
                 0xFFF2FEFF, 0x805FF3FF, tfDisplay, 0.15f);
         int best = progress.bestForMode(mode);
         float barW = 330f;
         float barY = top + 146f;
         box(c, W / 2f - barW / 2f, barY - 5f, W / 2f + barW / 2f, barY + 5f, 5f, 0x1AFFFFFF, 0);
-        float ratio = best > 0 ? clamp(score / best, 0f, 1f) : 1f;
+        float ratio = best > 0 ? clamp(score / best, 0f, 1f) : 0f;
         boolean beaten = best > 0 && score > best;
         if (ratio > 0.01f) {
             float br = W / 2f - barW / 2f + barW * ratio;
-            pShade.setShader(new LinearGradient(W / 2f - barW / 2f, 0f, W / 2f + barW / 2f, 0f,
-                    beaten ? new int[]{C_GOLD, 0xFFFFE9A6} : new int[]{C_CYAN, C_GOLD},
-                    null, Shader.TileMode.CLAMP));
+            if (scoreGradient == null || scoreGradientGold != beaten) {
+                scoreGradientGold = beaten;
+                scoreGradient = new LinearGradient(W / 2f - barW / 2f, 0f, W / 2f + barW / 2f, 0f,
+                        beaten ? C_GOLD : C_CYAN, beaten ? 0xFFFFE9A6 : C_GOLD, Shader.TileMode.CLAMP);
+            }
+            pShade.setShader(scoreGradient);
             tmpRect.set(W / 2f - barW / 2f, barY - 5f, Math.max(br, W / 2f - barW / 2f + 10f),
                     barY + 5f);
             c.drawRoundRect(tmpRect, 5f, 5f, pShade);
@@ -380,12 +387,12 @@ abstract class HudLayer extends UiKit {
     /** Мини-превью панели HP титана для шагов обучения, когда бой с боссом не идёт. */
     void drawDemoBossPanel(Canvas c, boolean highlightOverload) {
         float barY = insetTop + 334f;
-        float barW = 490f;
+        float barW = BOSS_PANEL_WIDTH;
         float barH = 18f;
         float left = W / 2f - barW / 2f;
         int col = BOSS_COLORS[0];
 
-        box(c, left - 16f, barY - 32f, left + barW + 16f, barY + barH + 34f,
+        box(c, left - 16f, barY - 32f, left + barW + 16f, barY + barH + 50f,
                 8f, 0xEE090D16, withAlpha(col, 120));
         float headerY = barY - 15f;
         textC(c, getBossName(0), W / 2f, headerY, 22f, C_GOLD, tfDisplayBold, Paint.Align.CENTER);
@@ -406,20 +413,28 @@ abstract class HudLayer extends UiKit {
                 highlightOverload ? C_GOLD : 0x66FFFFFF);
         box(c, left + 2f, ovY + 2f, left + 2f + (barW - 4f) * 0.78f, ovY + ovH - 2f,
                 3f, highlightOverload ? C_GOLD : C_CYAN, 0);
-        textC(c, sBossOverload + " 78%", W / 2f, ovY + ovH + 15f, 17f,
+        textC(c, sBossOverload + " 78%", W / 2f, ovY + ovH + 15f, 20f,
                 highlightOverload ? C_GOLD : C_CYAN, tfBlack, Paint.Align.CENTER);
     }
 
     @Override
     void drawHudGuide(Canvas c) {
         // Затемнение всего экрана
-        pFill.setColor(0xDD040814);
+        pFill.setColor(0xFA050916);
         c.drawRect(-50f, -50f, W + 50f, worldH + 50f, pFill);
 
         float cardW = W - UI_PAD * 2f;
-        float cardH = 460f;
+        float cardH = 508f;
         float cardX = UI_PAD;
-        float cardY = worldH * 0.44f;
+        float cardY = worldH * 0.42f;
+        float demoCenter = cardY - 240f;
+        c.save();
+        if (hudGuideStep == 0) {
+            c.translate(0f, demoCenter - insetTop - 160f);
+        } else if (hudGuideStep == 1 || hudGuideStep == 2) {
+            c.scale(1.45f, 1.45f, W / 2f, demoCenter);
+            c.translate(0f, demoCenter - insetTop - 350f);
+        }
 
         switch (hudGuideStep) {
             case 0:
@@ -447,7 +462,7 @@ abstract class HudLayer extends UiKit {
                     drawDemoBossPanel(c, false);
                 }
                 strokeStyle(C_MAGENTA, 3.5f);
-                c.drawRect(W / 2f - 266f, insetTop + 298f, W / 2f + 266f, insetTop + 358f, pStroke);
+                c.drawRect(W / 2f - (BOSS_PANEL_WIDTH / 2f + 21f), insetTop + 298f, W / 2f + (BOSS_PANEL_WIDTH / 2f + 21f), insetTop + 358f, pStroke);
                 drawGlow(c, W / 2f, insetTop + 328f, W * 0.65f, C_MAGENTA, 85);
                 strokeReset();
                 break;
@@ -456,12 +471,12 @@ abstract class HudLayer extends UiKit {
                     drawDemoBossPanel(c, true);
                 }
                 strokeStyle(C_GOLD, 3.5f);
-                c.drawRect(W / 2f - 266f, insetTop + 356f, W / 2f + 266f, insetTop + 404f, pStroke);
+                c.drawRect(W / 2f - (BOSS_PANEL_WIDTH / 2f + 21f), insetTop + 356f, W / 2f + (BOSS_PANEL_WIDTH / 2f + 21f), insetTop + 406f, pStroke);
                 drawGlow(c, W / 2f, insetTop + 380f, W * 0.6f, C_GOLD, 110);
                 strokeReset();
                 break;
             case 3:
-                float demoY = cardY - 140f;
+                float demoY = demoCenter;
                 float bx1 = W * 0.28f;
                 drawGlow(c, bx1, demoY, 110f, C_MINT, 150);
                 float bH = 34f;
@@ -483,14 +498,14 @@ abstract class HudLayer extends UiKit {
                 strokeStyle(0xFFFFFFFF, 2.5f);
                 for (int sp = 0; sp < 6; sp++) {
                     float sAng = (float) Math.toRadians(sp * 60f + time * 60f);
-                    c.drawLine(bx2 + (float) Math.cos(sAng) * 22f, bx2 + (float) Math.sin(sAng) * 22f,
-                            bx2 + (float) Math.cos(sAng) * 36f, bx2 + (float) Math.sin(sAng) * 36f, pStroke);
+                    c.drawLine(bx2 + (float) Math.cos(sAng) * 22f, demoY + (float) Math.sin(sAng) * 22f,
+                            bx2 + (float) Math.cos(sAng) * 36f, demoY + (float) Math.sin(sAng) * 36f, pStroke);
                 }
                 strokeReset();
                 textC(c, sHudGuideDemoEnemy, bx2, demoY + 54f, 22f, C_RED, tfBold, Paint.Align.CENTER);
                 break;
             case 4:
-                float touchDemoY = worldH * 0.78f;
+                float touchDemoY = demoCenter - effectiveFingerOffset() * 0.5f;
                 drawGlow(c, W / 2f, touchDemoY, 130f, C_CYAN, 120);
                 drawPlayer(c, W / 2f, touchDemoY);
                 strokeStyle(0x995FF3FF, 2.5f);
@@ -499,16 +514,24 @@ abstract class HudLayer extends UiKit {
                 break;
         }
 
-        box(c, cardX, cardY, cardX + cardW, cardY + cardH, 28f, 0xF00D1630, UI_LINE);
+        c.restore();
+        float closeX = W - UI_PAD - 54f;
+        float closeY = insetTop + 84f;
+        roundButton(c, B_GUIDE_CLOSE, closeX, closeY, 54f);
+        strokeStyle(UI_INK, 5f);
+        c.drawLine(closeX - 15f, closeY - 15f, closeX + 15f, closeY + 15f, pStroke);
+        c.drawLine(closeX - 15f, closeY + 15f, closeX + 15f, closeY - 15f, pStroke);
+        strokeReset();
+        box(c, cardX, cardY, cardX + cardW, cardY + cardH, 40f, 0xFF0D1630, UI_LINE);
 
-        float ty = cardY + 48f;
-        textC(c, sHudGuideStepTitle[hudGuideStep], W / 2f, ty, 30f, C_CYAN, tfDisplayBold, Paint.Align.CENTER);
+        float ty = cardY + 64f;
+        textC(c, sHudGuideStepTitle[hudGuideStep], W / 2f, ty, fitText(sHudGuideStepTitle[hudGuideStep], 36f, cardW - 72f, tfDisplayBold), C_CYAN, tfDisplayBold, Paint.Align.CENTER);
 
-        ty += 46f;
-        drawWrapped(c, sHudGuideStepDesc[hudGuideStep], cardX + 36f, ty, 26f, cardW - 72f, 0xFFE0ECF6, tfMed,
-                Paint.Align.CENTER, 36f);
+        ty += 78f;
+        drawWrapped(c, sHudGuideStepDesc[hudGuideStep], W / 2f, ty, 32f, cardW - 96f,
+                UI_INK, tfMed, Paint.Align.CENTER, 44f);
 
-        float dotY = cardY + cardH - 110f;
+        float dotY = cardY + cardH - 88f;
         float dotR = 8f;
         float dotGap = 28f;
         float dotStartX = W / 2f - (HUD_GUIDE_STEPS - 1) * dotGap / 2f;
@@ -519,16 +542,16 @@ abstract class HudLayer extends UiKit {
             c.drawCircle(dx, dotY, activeDot ? dotR * 1.3f : dotR, pFill);
         }
 
-        float btnY = cardY + cardH - 52f;
-        float btnW = 210f;
-        float btnH = 74f;
+        float btnY = dotY;
+        float btnW = 266f;
+        float btnH = 108f;
 
         if (hudGuideStep > 0) {
             float b1X = cardX + 40f + btnW / 2f;
             boolean down1 = pressed(B_GUIDE_PREV);
             box(c, b1X - btnW / 2f, btnY - btnH / 2f, b1X + btnW / 2f, btnY + btnH / 2f, 22f,
                     down1 ? 0x22FFFFFF : 0x12FFFFFF, UI_LINE);
-            textC(c, sBtnPrev, b1X, btnY, 26f, UI_INK, tfBold, Paint.Align.CENTER);
+            textC(c, sBtnPrev, b1X, btnY, 32f, UI_INK, tfBold, Paint.Align.CENTER);
             addHit(B_GUIDE_PREV, b1X - btnW / 2f, btnY - btnH / 2f, b1X + btnW / 2f, btnY + btnH / 2f);
         }
 
@@ -538,8 +561,8 @@ abstract class HudLayer extends UiKit {
         String nextLabel = isLast ? sBtnFinish : sBtnNext;
         boolean down2 = pressed(nextBtnId);
         box(c, b2X - btnW / 2f, btnY - btnH / 2f, b2X + btnW / 2f, btnY + btnH / 2f, 22f,
-                down2 ? withAlpha(C_CYAN, 230) : withAlpha(C_CYAN, 140), withAlpha(C_CYAN, 240));
-        textC(c, nextLabel, b2X, btnY, 26f, 0xFFFFFFFF, tfBold, Paint.Align.CENTER);
+                down2 ? 0xFF36C6DA : C_CYAN, 0);
+        textC(c, nextLabel, b2X, btnY, 32f, UI_ON_ACCENT, tfBold, Paint.Align.CENTER);
         addHit(nextBtnId, b2X - btnW / 2f, btnY - btnH / 2f, b2X + btnW / 2f, btnY + btnH / 2f);
     }
 }

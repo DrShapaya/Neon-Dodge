@@ -20,6 +20,11 @@ public class GameView extends OverlayScreens {
     }
 
     @Override
+    public boolean performClick() {
+        return super.performClick();
+    }
+
+    @Override
     public boolean onTouchEvent(MotionEvent e) {
         if (scale <= 0f) {
             return true;
@@ -32,9 +37,12 @@ public class GameView extends OverlayScreens {
             if (action == MotionEvent.ACTION_DOWN) {
                 pressedId = hitAt(x, y);
                 return true;
+            } else if (action == MotionEvent.ACTION_CANCEL) {
+                pressedId = B_NONE;
             } else if (action == MotionEvent.ACTION_UP) {
                 int hit = hitAt(x, y);
                 if (hit != B_NONE && hit == pressedId) {
+                    performClick();
                     onButton(hit);
                 }
                 pressedId = B_NONE;
@@ -96,15 +104,8 @@ public class GameView extends OverlayScreens {
                 touchDownY = y;
                 touchMoved = false;
                 pressedId = hitAt(x, y);
-                if (pressedId == B_SLIDER) {
-                    draggingOffset = true;
-                    setOffsetFromX(x);
-                } else if (pressedId == B_MUSIC_VOLUME || pressedId == B_SOUND_VOLUME) {
-                    draggingAudioSlider = pressedId;
-                    setAudioSlider(pressedId, x);
-                }
-                scrollDragging = isScrollScreen() && !draggingOffset && draggingAudioSlider == B_NONE
-                        && y >= scrollTop && y <= scrollBottom;
+                // Decide between dragging a slider and scrolling once the finger moves.
+                scrollDragging = isScrollScreen() && y >= scrollTop && y <= scrollBottom;
                 scrollVel = 0f;
                 scrollLastY = y;
                 scrollLastT = e.getEventTime();
@@ -114,6 +115,17 @@ public class GameView extends OverlayScreens {
                 if (gestureIgnored) {
                     break;
                 }
+                if (!touchMoved && (Math.abs(y - touchDownY) > 16f
+                        || Math.abs(x - touchDownX) > 16f)) {
+                    touchMoved = true;
+                    if (Math.abs(x - touchDownX) > Math.abs(y - touchDownY)) {
+                        draggingOffset = pressedId == B_SLIDER;
+                        if (pressedId == B_MUSIC_VOLUME || pressedId == B_SOUND_VOLUME) {
+                            draggingAudioSlider = pressedId;
+                        }
+                        if (draggingOffset || draggingAudioSlider != B_NONE) scrollDragging = false;
+                    }
+                }
                 if (draggingOffset) {
                     setOffsetFromX(x);
                     break;
@@ -121,10 +133,6 @@ public class GameView extends OverlayScreens {
                 if (draggingAudioSlider != B_NONE) {
                     setAudioSlider(draggingAudioSlider, x);
                     break;
-                }
-                if (!touchMoved && (Math.abs(y - touchDownY) > 16f
-                        || Math.abs(x - touchDownX) > 16f)) {
-                    touchMoved = true;
                 }
                 if (scrollDragging && touchMoved) {
                     long t = e.getEventTime();
@@ -163,7 +171,10 @@ public class GameView extends OverlayScreens {
                 } else {
                     scrollVel = 0f;
                     if (id != B_NONE && hitAt(x, y) == id) {
-                        onButton(id);
+                        performClick();
+                        if (id == B_SLIDER) setOffsetFromX(x);
+                        else if (id == B_MUSIC_VOLUME || id == B_SOUND_VOLUME) setAudioSlider(id, x);
+                        else onButton(id);
                     }
                 }
                 break;
@@ -438,6 +449,7 @@ public class GameView extends OverlayScreens {
                 buzz(12);
                 break;
             case B_HUD_GUIDE:
+                hitCount = 0;
                 showHudGuide = true;
                 hudGuideStep = 0;
                 buzz(12);
@@ -455,6 +467,7 @@ public class GameView extends OverlayScreens {
                 buzz(10);
                 break;
             case B_GUIDE_CLOSE:
+                hitCount = 0;
                 showHudGuide = false;
                 hudGuideDone = true;
                 prefs.edit().putBoolean("hud_guide_done", true).apply();
@@ -541,6 +554,13 @@ public class GameView extends OverlayScreens {
     }
 
     public boolean handleBack() {
+        if (showHudGuide) {
+            pressedId = B_NONE;
+            hitCount = 0;
+            if (hudGuideStep > 0) hudGuideStep--;
+            else showHudGuide = false;
+            return true;
+        }
         switch (state) {
             case ST_PLAY:
                 pauseGame();
@@ -598,7 +618,6 @@ public class GameView extends OverlayScreens {
         if (tag.equals(languageTag)) {
             return;
         }
-        prefs.edit().putString("language", tag).apply();
         if (getContext() instanceof MainActivity) {
             ((MainActivity) getContext()).setLanguage(tag);
         }

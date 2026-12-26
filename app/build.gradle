@@ -20,51 +20,59 @@ def hasSigningConfig = signingFileRef != null && signingFileRef.exists() &&
         signingStorePassword && signingKeyAlias && signingKeyPassword
 
 android {
-    namespace 'com.isaev.neondodge'
-    compileSdk 36
-    buildToolsVersion '36.1.0'
+    namespace = 'com.isaev.neondodge'
+    compileSdk = 37
+    buildToolsVersion = '37.0.0'
 
     defaultConfig {
-        applicationId "com.isaev.neondodge"
-        minSdk 26
-        targetSdk 36
-        versionCode 26
-        versionName "2.4"
+        applicationId = "com.isaev.neondodge"
+        minSdk = 26
+        targetSdk = 37
+        versionCode = 27
+        versionName = "2.5"
     }
 
     signingConfigs {
         if (hasSigningConfig) {
             release {
-                storeFile signingFileRef
-                storePassword signingStorePassword
-                keyAlias signingKeyAlias
-                keyPassword signingKeyPassword
-                enableV1Signing true
-                enableV2Signing true
-                enableV3Signing true
+                storeFile = signingFileRef
+                storePassword = signingStorePassword
+                keyAlias = signingKeyAlias
+                keyPassword = signingKeyPassword
+                enableV1Signing = true
+                enableV2Signing = true
+                enableV3Signing = true
             }
         }
     }
 
     buildTypes {
         release {
-            minifyEnabled true
-            shrinkResources true
+            minifyEnabled = true
+            shrinkResources = true
             proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'),
                     'proguard-rules.pro'
             if (hasSigningConfig) {
-                signingConfig signingConfigs.release
+                signingConfig = signingConfigs.release
             }
         }
     }
 
+    // The in-game language selector must work offline after a bundle install.
+    bundle {
+        language {
+            enableSplit = false
+        }
+    }
+
     compileOptions {
-        sourceCompatibility JavaVersion.VERSION_17
-        targetCompatibility JavaVersion.VERSION_17
+        sourceCompatibility = JavaVersion.VERSION_17
+        targetCompatibility = JavaVersion.VERSION_17
     }
 }
 
 dependencies {
     implementation 'com.yandex.android:mobileads:8.6.0'
+    implementation 'androidx.annotation:annotation:1.11.0'
     testImplementation 'junit:junit:4.13.2'
 }

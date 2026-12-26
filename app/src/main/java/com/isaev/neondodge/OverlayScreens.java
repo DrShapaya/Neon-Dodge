@@ -348,7 +348,8 @@ abstract class OverlayScreens extends InfoScreens {
         // Счёт «досчитывается» за первую секунду.
         float count = clamp((overTime - 0.15f) / 0.85f, 0f, 1f);
         count = 1f - (1f - count) * (1f - count);
-        textGlow(c, fmt((int) (score * count)), cx, top + 400f, 168f,
+        float scoreSize = fitText(fmt((int) score), 168f, r - l - 40f, tfDisplay);
+        textGlow(c, fmt((int) (score * count)), cx, top + 400f - (168f - scoreSize) * 0.36f, scoreSize,
                 newRecord ? 0xFFFFF6D8 : 0xFFFFFFFF,
                 newRecord ? 0xE6FFD75E : 0xAA5FF3FF, tfDisplay, 0.2f);
         int best = progress.bestForMode(mode);
@@ -356,7 +357,7 @@ abstract class OverlayScreens extends InfoScreens {
                 ? (runPrevBest > 0 ? String.format(sRecordWas, fmt(runPrevBest),
                 fmt((int) score - runPrevBest)) : sRecordFirst)
                 : sBest + "  " + fmt(best);
-        text(c, under, cx, top + 462f, 34f, newRecord ? 0xFFC9B98A : UI_FOG, tfBold,
+        text(c, under, cx, top + 462f, fitText(under, 34f, r - l, tfBold), newRecord ? 0xFFC9B98A : UI_FOG, tfBold,
                 Paint.Align.CENTER);
 
         float y = top + 514f;
@@ -379,8 +380,8 @@ abstract class OverlayScreens extends InfoScreens {
             } else {
                 iconSpark(c, tcx, y + 62f, 20f, C_GOLD);
             }
-            text(c, values[i], tcx, y + 152f, 54f, UI_INK, tfDisplay, Paint.Align.CENTER);
-            text(c, labels[i], tcx, y + 204f, 28f, UI_FOG, tfBold, Paint.Align.CENTER);
+            text(c, values[i], tcx, y + 152f, fitText(values[i], 54f, tw - 28f, tfDisplay), UI_INK, tfDisplay, Paint.Align.CENTER);
+            text(c, labels[i], tcx, y + 204f, fitText(labels[i], 28f, tw - 20f, tfBold), UI_FOG, tfBold, Paint.Align.CENTER);
         }
         y += th + 34f;
 

@@ -17,6 +17,10 @@ abstract class UiKit extends GameRenderer {
         super(context);
     }
 
+    float fitText(String value, float size, float width, Typeface face) {
+        return size * clamp(width / Math.max(1f, measure(value, size, face)), 0f, 1f);
+    }
+
     void addHit(int id, float l, float t, float r, float b) {
         if (clipping) {
             t = Math.max(t, scrollTop);
@@ -62,6 +66,7 @@ abstract class UiKit extends GameRenderer {
         scrollDragging = false;
         pressedId = B_NONE;
         draggingOffset = false;
+        draggingAudioSlider = B_NONE;
         inputLock = 0.12f;
     }
 
@@ -257,7 +262,12 @@ abstract class UiKit extends GameRenderer {
         float tri = size * 0.42f;
         float gap = play ? size * 0.42f : 0f;
         float total = (play ? tri * 1.3f : 0f) + gap + tw;
-        float x0 = cx - total / 2f;
+        float fit = Math.min(1f, (r - l - 48f) / Math.max(1f, total));
+        size *= fit;
+        subSize *= fit;
+        tri *= fit;
+        gap *= fit;
+        float x0 = cx - total * fit / 2f;
         if (play) {
             if (id == B_AGAIN) {
                 iconReplay(c, x0 + tri * 0.65f, cy, tri * 1.1f, ink);

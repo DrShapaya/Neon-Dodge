@@ -262,6 +262,10 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     float bossSpiralAngle;
     float bossRingTelegraphTimer;
     float bossRingCooldown;
+    static final float BOSS_PANEL_WIDTH = 552f;
+    float bossRingAxis;
+    boolean bossRingAlternate;
+    float turretTargetX, turretTargetY;
     boolean bossRingPending;
     float bossCoreTimer;
     /** Импульс «притянуло—отпустило» у Vortex: пока > 0, гравитация сильнее. */
@@ -1090,7 +1094,6 @@ abstract class GameCore extends View implements Choreographer.FrameCallback {
     static class BossTelegraph {
         static final int LASER = 0;
         static final int DASH = 1;
-        static final int RING = 2;
         static final int GRID = 3;
         int type;
         float x;

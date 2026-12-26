@@ -19,9 +19,9 @@
 | --- | --- |
 | Название | Neon Dodge |
 | Пакет | `com.isaev.neondodge` |
-| Версия | 2.4 (`versionCode = 26`) |
+| Версия | 2.5 (`versionCode = 27`) |
 | Платформа | Android 8.0+ (minSdk 26) |
-| targetSdk | 36 (Android 16) |
+| targetSdk | 37 (Android 17) |
 | Технологии | Java, Android SDK, Canvas, Choreographer |
 | Сторонние библиотеки | Yandex Mobile Ads SDK 8.6.0 |
 | Интернет | нужен для загрузки баннера и rewarded-рекламы |
@@ -29,7 +29,7 @@
 | Ориентация | портретная и ландшафтная с letterbox-масштабированием |
 | Языки | русский (по умолчанию), английский (`values-en`) |
 | Монетизация | адаптивный баннер и rewarded-реклама Яндекс Рекламы |
-| Размер APK | ~408 КБ |
+| Размер APK | 4 291 490 байт |
 | Подпись | v1 + v2 + v3, RSA 2048, SHA384withRSA |
 
 ## 2. Игровой процесс
@@ -482,8 +482,8 @@ NeonDodge/
 ### 7.1. Требования
 
 - JDK 21.
-- Android SDK с build-tools 36.1.0.
-- Gradle 8.14.3 (wrapper).
+- Android SDK с build-tools 37.0.0.
+- Gradle 9.9.4 (wrapper).
 
 ### 7.2. Команды
 
@@ -494,16 +494,8 @@ $env:JAVA_HOME="<путь к JDK 21>"
 
 Готовый файл: `app/build/outputs/apk/release/app-release.apk`.
 
-Финальная подпись с выравниванием и проверкой:
-
-```powershell
-powershell -ExecutionPolicy Bypass -File .\tools\sign-release.ps1 `
-  -InputApk .\app\build\outputs\apk\release\app-release.apk `
-  -OutputApk .\NeonDodge-1.7.apk
-```
-
-Скрипт выполняет `zipalign -p -f 4`, затем `apksigner sign` с включёнными
-v1/v2/v3 и проверяет результат.
+При наличии локальной конфигурации ключа Gradle подписывает релизный APK.
+Для публикации используется `dist/NeonDodge-2.5.apk`.
 
 ### 7.3. Ключ
 
@@ -520,17 +512,15 @@ v1/v2/v3 и проверяет результат.
 ### 7.4. Проверка APK
 
 ```powershell
-apksigner verify --min-sdk-version 26 --verbose NeonDodge-1.7.apk
-aapt2 dump badging NeonDodge-1.7.apk
+apksigner verify --min-sdk-version 26 --verbose --print-certs dist/NeonDodge-2.5.apk
+aapt2 dump badging dist/NeonDodge-2.5.apk
 ```
 
-Ожидается: v1/v2/v3 — `true`, `versionCode='8'`, `versionName='1.7'`,
-`minSdkVersion:'26'`, `targetSdkVersion:'36'`, только `VIBRATE`.
-
-SHA-256 готового APK:
-`CF74D4E0E2AB44947C8BEA5A6F0991161230CBBDB27A00E33DEBECFAB0B2C768`.
+Проверьте подписи v1/v2/v3, код версии 27, версию 2.5, minSdk 26 и targetSdk 37.
 
 ## 8. Тестирование
+
+Для версии 2.5 прошли 32 модульных теста. Проверки lintDebug и lintRelease не выявили проблем. На эмуляторе API 36 проверены установка релиза поверх 2.4 и запуск главного меню.
 
 Для версий 1.2–1.3 на эмуляторе Android 16 (API 36) проверялись меню,
 геймплей, пауза, проигрыш, фон, обучение, локализация, способности
@@ -563,7 +553,7 @@ SHA-256 готового APK:
 
 ## 9. Публикация в RuStore
 
-Текущий релиз: `dist/NeonDodge-2.4.apk` (`versionCode` = 26, `versionName` = 2.4).
+Текущий релиз: `dist/NeonDodge-2.5.apk` (`versionCode` = 27, `versionName` = 2.5).
 
 - Иконка 512×512, непрозрачный фон по всей площади.
 - Четыре скриншота 1080×1920 сняты из APK на Android-эмуляторе и включены

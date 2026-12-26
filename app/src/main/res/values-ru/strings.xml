@@ -324,9 +324,9 @@
     <string name="boss_briefing_title">ТАКТИЧЕСКИЙ БРИФИНГ</string>
     <string name="boss_briefing_objective">Цель: 100% Перегрузки = Срыв Фазы (BREAK)</string>
     <string name="boss_briefing_prism_tactic">Отражай золотые кристаллы [ОТРАЗИ] · Избегай луча лазера · Сбивай узлы перегрузки</string>
-    <string name="boss_briefing_vortex_tactic">Двигайся против тяги вихря · Ищи бреши в кольцах · Парируй ядро</string>
+    <string name="boss_briefing_vortex_tactic">Иди по бирюзовым стрелкам · Отражай золотое ядро</string>
     <string name="boss_briefing_striker_tactic">Бейт рывки в сторону · Стой между барьерами · Ломай защиту</string>
-    <string name="boss_briefing_nexus_tactic">Маневрируй в разрывах решётки · Отражай ядро · Уничтожай турели</string>
+    <string name="boss_briefing_nexus_tactic">Выйди из прицела · Пройди между лучами · Отрази ядро</string>
     <string name="boss_briefing_start">В БОЙ</string>
     <string name="boss_emp_warning">ИМПУЛЬС ЭМИ: АРЕНА ОЧИЩЕНА</string>
     <string name="pickup_reflect">ОТРАЗИ</string>
@@ -334,15 +334,15 @@
     <string name="hud_guide_title">ОБУЧЕНИЕ ИНТЕРФЕЙСУ</string>
     <string name="hud_guide_btn">Обучение интерфейсу</string>
     <string name="hud_guide_step_1_title">1. ЖИЗНИ И МНОЖИТЕЛИ</string>
-    <string name="hud_guide_step_1_desc">Сердечки показывают запас жизней. Множители (x1.0+) растут от сбора звёзд и близких пролётов возле препятствий.</string>
+    <string name="hud_guide_step_1_desc">Сердечки показывают оставшиеся жизни. Собирай звёзды и пролетай рядом с врагами, чтобы увеличить множители очков.</string>
     <string name="hud_guide_step_2_title">2. ПАНЕЛЬ ТИТАНА И ФАЗЫ</string>
-    <string name="hud_guide_step_2_desc">Полоса HP показывает здоровье босса и номер текущей фазы (1/3, 2/3). Оранжевый шлейф — запаздывающий урон.</string>
+    <string name="hud_guide_step_2_desc">Сегменты показывают здоровье титана. Справа указана текущая фаза из трёх. Оранжевый след показывает недавний урон.</string>
     <string name="hud_guide_step_3_title">3. ПЕРЕГРУЗКА (OVERLOAD)</string>
-    <string name="hud_guide_step_3_desc">Ключ к победе! Заполняй шкалу отражением золотых атак и сбиванием узлов. При 100% босс теряет сегмент HP и оглушается (BREAK)!</string>
+    <string name="hud_guide_step_3_desc">Отражай золотые снаряды и активируй узлы. Когда шкала заполнится, титан потеряет один сегмент здоровья и на время замрёт.</string>
     <string name="hud_guide_step_4_title">4. ВРАГИ VS БОНУСЫ</string>
-    <string name="hud_guide_step_4_desc">Полезные предметы излучают вертикальный световой луч и имеют белую капсулу! Опасные враги снабжены острыми шипами и ореолом угрозы.</string>
+    <string name="hud_guide_step_4_desc">Собирай бонусы с вертикальным лучом света. Сердце вернёт одну жизнь. От врагов с шипами уклоняйся.</string>
     <string name="hud_guide_step_5_title">5. СЕНСОРНОЕ УПРАВЛЕНИЕ</string>
-    <string name="hud_guide_step_5_desc">Веди пальцем ниже сферы. Смещение пальца можно изменить в меню паузы, чтобы рука не закрывала обзор арены.</string>
+    <string name="hud_guide_step_5_desc">Веди пальцем по экрану. В настройках можно поместить сферу под палец или выше него и выбрать расстояние до неё.</string>
     <string name="hud_guide_demo_bonus">+ БОНУС</string>
     <string name="hud_guide_demo_enemy">ВРАГ (УРОН)</string>
     <string name="btn_next">Далее</string>

@@ -324,9 +324,9 @@
     <string name="boss_briefing_title">TACTICAL BRIEFING</string>
     <string name="boss_briefing_objective">Goal: 100% Overload = Phase BREAK</string>
     <string name="boss_briefing_prism_tactic">Reflect gold shards [REFLECT] · Dodge laser beam · Break conduits</string>
-    <string name="boss_briefing_vortex_tactic">Resist vortex pull · Find gaps in rings · Parry core</string>
+    <string name="boss_briefing_vortex_tactic">Follow the mint arrows · Reflect the gold core</string>
     <string name="boss_briefing_striker_tactic">Bait dashes aside · Stand between barriers · Break shield</string>
-    <string name="boss_briefing_nexus_tactic">Maneuver in grid gaps · Reflect core · Clear turrets</string>
+    <string name="boss_briefing_nexus_tactic">Dodge the reticle · Slip between beams · Reflect the core</string>
     <string name="boss_briefing_start">ENGAGE</string>
     <string name="boss_emp_warning">EMP PULSE: ARENA CLEARED</string>
     <string name="pickup_reflect">REFLECT</string>
@@ -334,15 +334,15 @@
     <string name="hud_guide_title">INTERFACE GUIDE</string>
     <string name="hud_guide_btn">HUD Guide</string>
     <string name="hud_guide_step_1_title">1. LIVES &amp; MULTIPLIERS</string>
-    <string name="hud_guide_step_1_desc">Hearts show remaining lives. Multipliers (x1.0+) increase by collecting stars and dodging close to obstacles.</string>
+    <string name="hud_guide_step_1_desc">Hearts show your remaining lives. Collect stars and skim past enemies to increase your score multipliers.</string>
     <string name="hud_guide_step_2_title">2. TITAN HP &amp; PHASES</string>
-    <string name="hud_guide_step_2_desc">HP bar shows boss health and active phase (1/3, 2/3). Amber bar indicates ghost delayed damage.</string>
+    <string name="hud_guide_step_2_desc">Each segment represents titan health. The badge shows the current phase out of three. An amber trail marks recent damage.</string>
     <string name="hud_guide_step_3_title">3. OVERLOAD GAUGE</string>
-    <string name="hud_guide_step_3_desc">Key to victory! Fill the gauge by reflecting gold attacks and hitting nodes. At 100% the boss breaks and loses HP!</string>
+    <string name="hud_guide_step_3_desc">Reflect gold projectiles and activate nodes. A full gauge stuns the titan and removes one health segment.</string>
     <string name="hud_guide_step_4_title">4. ENEMIES VS PICKUPS</string>
-    <string name="hud_guide_step_4_desc">Safe items radiate a vertical light pillar and white capsule! Dangerous enemies feature sharp hazard spikes and threat halos.</string>
+    <string name="hud_guide_step_4_desc">Collect items marked by a vertical beam of light. A heart restores one life. Dodge enemies with spikes.</string>
     <string name="hud_guide_step_5_title">5. TOUCH CONTROLS</string>
-    <string name="hud_guide_step_5_desc">Drag below the sphere. Finger offset can be adjusted in the pause menu so your hand never obstructs the view.</string>
+    <string name="hud_guide_step_5_desc">Drag to move. In Settings, position the sphere under your finger or above it and adjust the distance.</string>
     <string name="hud_guide_demo_bonus">+ PICKUP</string>
     <string name="hud_guide_demo_enemy">HAZARD</string>
     <string name="btn_next">Next</string>

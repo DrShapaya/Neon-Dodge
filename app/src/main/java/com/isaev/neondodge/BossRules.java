@@ -17,6 +17,27 @@ final class BossRules {
     static final float CONDUIT_LIFETIME_MAX = 14f;
     static final float BOSS_MULTIPLIER_CAP = 6f;
 
+    static final float REFLECT_MARGIN = 82f;
+    static final float LENS_OFFSET = 105f;
+    static final float PRISM_LOCK = 0.34f;
+    static final float TURRET_LOCK = 0.36f;
+    static final float RING_GAP_DEG = 18f;
+
+    // Keep the passage aimed into the arena as the titan changes sides.
+    static float ringAxis(float x, float width, boolean alternate) {
+        float inward = (x / width - 0.5f) * 55f;
+        return 90f + inward + (alternate ? 10f : -10f);
+    }
+
+    static boolean inRingGap(float angle, float axis) {
+        float delta = Math.abs(angle - axis) % 180f;
+        return Math.min(delta, 180f - delta) < RING_GAP_DEG;
+    }
+
+    static float lensCenter(float target, float margin, float width) {
+        return Math.max(margin + LENS_OFFSET, Math.min(width - margin - LENS_OFFSET, target));
+    }
+
     private BossRules() {
     }
 

@@ -112,6 +112,8 @@ abstract class GameRenderer extends GameLoop {
             drawBossApproachBanner(c);
         }
         if (showHudGuide) {
+            // Modal guide owns all touches, including the dimmed area.
+            hitCount = 0;
             drawHudGuide(c);
         }
         drawToast(c);
@@ -257,7 +259,7 @@ abstract class GameRenderer extends GameLoop {
             return;
         }
         float barY = insetTop + 334f;
-        float barW = 490f;
+        float barW = BOSS_PANEL_WIDTH;
         float barH = 18f;
         float left = W / 2f - barW / 2f;
         int bossCol = BOSS_COLORS[bossSys.kind % BOSS_COLORS.length];
@@ -267,7 +269,7 @@ abstract class GameRenderer extends GameLoop {
         // 1. Технологичная подложка с кибер-скобками (Cyber Frame)
         float padX = 16f;
         float topY = barY - 32f;
-        float botY = barY + barH + 34f;
+        float botY = barY + barH + 50f;
         box(c, left - padX, topY, left + barW + padX, botY, 8f, 0xCC090D16, withAlpha(bossCol, 80));
 
         // Угловые кибер-скобки (Cyber Brackets)
@@ -291,18 +293,18 @@ abstract class GameRenderer extends GameLoop {
         float headerY = barY - 15f;
 
         // Левый бейдж: номер титана в забеге
-        float badgeW = textWidth(bossHudBadge, 16f, tfBold) + 18f;
+        float badgeW = textWidth(bossHudBadge, 18f, tfBold) + 18f;
         box(c, left, headerY - 11f, left + badgeW, headerY + 11f, 5f, 0x335FF3FF, 0x885FF3FF);
-        textC(c, bossHudBadge, left + badgeW / 2f, headerY, 15f, C_CYAN, tfBold, Paint.Align.CENTER);
+        textC(c, bossHudBadge, left + badgeW / 2f, headerY, 18f, C_CYAN, tfBold, Paint.Align.CENTER);
 
         // Правый статус: СРЫВ ФАЗЫ или номер фазы
         boolean isBreak = bossSys.state == BossSystem.BREAK;
         String statusText = isBreak ? sBossStatusBreak : bossHudPhaseText;
         int statusCol = isBreak ? C_GOLD : UI_FOG;
-        float statusW = textWidth(statusText, 16f, tfBold) + 18f;
+        float statusW = textWidth(statusText, 18f, tfBold) + 18f;
         box(c, left + barW - statusW, headerY - 11f, left + barW, headerY + 11f, 5f,
                 isBreak ? 0x44FFD75E : 0x22FFFFFF, isBreak ? C_GOLD : 0x44FFFFFF);
-        textC(c, statusText, left + barW - statusW / 2f, headerY, 15f, statusCol, tfBold, Paint.Align.CENTER);
+        textC(c, statusText, left + barW - statusW / 2f, headerY, 18f, statusCol, tfBold, Paint.Align.CENTER);
 
         // Центр: Имя титана с неоновым свечением
         drawGlow(c, W / 2f, headerY, 40f, bossCol, 120);
@@ -396,12 +398,12 @@ abstract class GameRenderer extends GameLoop {
         float textY = ovY + ovH + 15f;
         String ovLabel = (ovRatio >= 0.999f) ? sBossOverloadReady : (sBossOverload + " " + bossOverloadText);
         int ovTextCol = (ovRatio >= 0.999f) ? C_GOLD : (ovRatio >= 0.75f ? 0xFFFFA034 : C_CYAN);
-        textC(c, ovLabel, W / 2f, textY, 17f, ovTextCol, tfBlack, Paint.Align.CENTER);
+        textC(c, ovLabel, W / 2f, textY, 20f, ovTextCol, tfBlack, Paint.Align.CENTER);
     }
 
     /** Кэш названия, номера титана и фазы HP для верхнего информационного ряда HUD. */
     void refreshBossHudTitle() {
-        String name = bossAnnounceName.isEmpty() ? getBossName(bossSys.kind) : bossAnnounceName;
+        String name = getBossName(bossSys.kind);
         int curStage = Math.max(1, bossSys.stage);
         if (!name.equals(bossHudName) || bossSys.phase != bossHudPhase || curStage != bossHudStage) {
             bossHudName = name;
@@ -409,7 +411,7 @@ abstract class GameRenderer extends GameLoop {
             bossHudStage = curStage;
             bossHudTitle = name;
             bossHudBadge = String.format(java.util.Locale.getDefault(), sBossTitanBadge, curStage);
-            bossHudPhaseText = String.format(java.util.Locale.getDefault(), sBossPhaseOf, bossSys.phase, bossSys.maxHp);
+            bossHudPhaseText = String.format(java.util.Locale.getDefault(), sBossPhaseOf, bossSys.phase, BossSpec.PHASE_THREE);
         }
     }
 
@@ -485,7 +487,7 @@ abstract class GameRenderer extends GameLoop {
                     pStroke.setStyle(Paint.Style.FILL);
                 }
             } else {
-                boolean locked = bossLaserAimTimer <= 0.34f;
+                boolean locked = bossLaserAimTimer <= BossRules.PRISM_LOCK;
                 int aimCol = locked ? C_GOLD : C_CYAN;
                 float rad = (float) Math.toRadians(bossLaserAngle);
                 float dx = (float) Math.cos(rad);
@@ -497,7 +499,7 @@ abstract class GameRenderer extends GameLoop {
                 pStroke.setStrokeWidth(bossLaserWidth * 2f);
                 c.drawLine(boss.x, bossLaserY, ex, ey, pStroke);
                 pStroke.setColor(locked ? 0xFFFFFFFF : C_CYAN);
-                pStroke.setAlpha((int) (210f * a));
+                pStroke.setAlpha((int) (135f + 115f * a));
                 pStroke.setStrokeWidth(locked ? 5f : 3.5f);
                 c.drawLine(boss.x, bossLaserY, ex, ey, pStroke);
                 strokeReset();
@@ -528,18 +530,31 @@ abstract class GameRenderer extends GameLoop {
         if (bossRingTelegraphTimer > 0f && boss != null) {
             float a = clamp(bossRingTelegraphTimer / 0.85f, 0f, 1f);
             float pulse = 0.5f + 0.5f * (float) Math.sin(time * 20f);
-            float rr = boss.r + 195f;
+            float rr = boss.r + 130f + 65f * (1f - a);
+            c.save();
+            c.clipRect(0f, insetTop + 408f, W, worldH);
+            c.translate(boss.x, boss.y + boss.r * 0.4f);
+            c.rotate(bossRingAxis - 90f);
+            float gap = BossRules.RING_GAP_DEG;
+            float span = 180f - 2f * gap;
             strokeStyle(C_MAGENTA, 8f);
             pStroke.setAlpha((int) (170f + 70f * pulse));
-            tmpRect.set(boss.x - rr, boss.y - rr, boss.x + rr, boss.y + rr);
-            c.drawArc(tmpRect, 107.2f, 145.6f, false, pStroke);
-            c.drawArc(tmpRect, 287.2f, 145.6f, false, pStroke);
+            tmpRect.set(-rr, -rr, rr, rr);
+            c.drawArc(tmpRect, 90f + gap, span, false, pStroke);
+            c.drawArc(tmpRect, 270f + gap, span, false, pStroke);
             strokeReset();
 
             strokeStyle(C_MINT, 5f);
             pStroke.setAlpha((int) (175f + 70f * (1f - a)));
-            c.drawArc(tmpRect, 72.8f, 34.4f, false, pStroke);
-            c.drawArc(tmpRect, 252.8f, 34.4f, false, pStroke);
+            c.drawArc(tmpRect, 90f - gap, gap * 2f, false, pStroke);
+            c.drawArc(tmpRect, 270f - gap, gap * 2f, false, pStroke);
+            for (int i = 0; i < 3; i++) {
+                float y = rr + 32f + i * 36f;
+                pStroke.setAlpha(220 - i * 52);
+                c.drawLine(-16f, y, 0f, y + 13f, pStroke);
+                c.drawLine(16f, y, 0f, y + 13f, pStroke);
+            }
+            c.restore();
             strokeReset();
         }
 
@@ -564,7 +579,7 @@ abstract class GameRenderer extends GameLoop {
 
         // Striker: предупреждение о световых барьерах с пилонами сверху.
         if (bossBarrierWarnTimer > 0f) {
-            float a = 0.5f + 0.5f * (float) Math.sin(time * 24f);
+            float a = 0.72f + 0.28f * (float) Math.sin(time * 18f);
             float half = bossBarrierHalf();
             float top = bossStopY() - 18f;
             for (int i = 0; i < 2; i++) {
@@ -583,15 +598,31 @@ abstract class GameRenderer extends GameLoop {
         // Nexus: две орбитальные дроны-турели с направленным стволом и прицельным импульсом.
         if (boss != null && bossSys.state == BossSystem.FIGHT
                 && bossSys.kind == BOSS_KIND_NEXUS) {
-            boolean charging = bossTurretTimer < 0.28f;
+            boolean charging = bossTurretTimer <= BossRules.TURRET_LOCK;
+            float aimX = charging ? turretTargetX : px;
+            float aimY = charging ? turretTargetY : py;
+            if (charging) {
+                float r = PLAYER_R + 14f + 75f * bossTurretTimer;
+                tmpRect.set(aimX - r, aimY - r, aimX + r, aimY + r);
+                strokeStyle(C_MAGENTA, 5f);
+                for (int k = 0; k < 4; k++) {
+                    c.drawArc(tmpRect, time * 90f + k * 90f, 54f, false, pStroke);
+                }
+                strokeReset();
+            }
             for (int i = 0; i < 2; i++) {
                 float rad = (float) Math.toRadians(bossTurretAngle + i * 180f);
                 float tx = boss.x + (float) Math.cos(rad) * boss.r * 1.35f;
                 float ty = boss.y + (float) Math.sin(rad) * boss.r * 0.95f;
-                float aimAng = (float) Math.atan2(py - ty, px - tx);
+                float aimAng = (float) Math.atan2(aimY - ty, aimX - tx);
                 drawGlow(c, tx, ty, 42f, charging ? C_MAGENTA : C_VIOLET, charging ? 210 : 150);
 
-                float sightLen = charging ? 130f : 65f;
+                if (charging) {
+                    strokeStyle(0x88FF4FD8, 2f);
+                    c.drawLine(tx, ty, aimX, aimY, pStroke);
+                    strokeReset();
+                }
+                float sightLen = charging ? 110f : 65f;
                 strokeStyle(charging ? C_MAGENTA : C_VIOLET, charging ? 3f : 2f);
                 pStroke.setAlpha(charging ? 200 : 110);
                 c.drawLine(tx, ty, tx + (float) Math.cos(aimAng) * sightLen,
@@ -635,11 +666,6 @@ abstract class GameRenderer extends GameLoop {
                 strokeStyle(C_ORANGE, 2f);
                 pStroke.setAlpha((int) (100f * a));
                 c.drawRect(t.x - t.size / 2f, t.y, t.x + t.size / 2f, worldH, pStroke);
-                strokeReset();
-            } else if (t.type == BossTelegraph.RING) {
-                strokeStyle(C_MAGENTA, 3f);
-                pStroke.setAlpha((int) (110f * a));
-                c.drawCircle(t.x, t.y, t.size, pStroke);
                 strokeReset();
             } else if (t.type == BossTelegraph.GRID) {
                 strokeStyle(C_VIOLET, 2f);
@@ -708,14 +734,14 @@ abstract class GameRenderer extends GameLoop {
                 float x = (i == 0) ? bossBarrierX1 : bossBarrierX2;
                 drawPrismLens(c, x, top, 18f, C_GOLD);
                 pFill.setColor(withAlpha(C_GOLD, (int) (150f * a)));
-                c.drawRect(x - half * 1.8f, top, x + half * 1.8f, worldH, pFill);
+                c.drawRect(x - half, top, x + half, worldH, pFill);
                 pFill.setColor(withAlpha(0xFFFFFFFF, (int) (230f * a)));
                 c.drawRect(x - half * 0.4f, top, x + half * 0.4f, worldH, pFill);
 
                 strokeStyle(C_GOLD, 2f);
                 pStroke.setAlpha((int) (200f * a));
-                c.drawLine(x - half * 1.8f, top, x - half * 1.8f, worldH, pStroke);
-                c.drawLine(x + half * 1.8f, top, x + half * 1.8f, worldH, pStroke);
+                c.drawLine(x - half, top, x - half, worldH, pStroke);
+                c.drawLine(x + half, top, x + half, worldH, pStroke);
                 strokeReset();
             }
         }
@@ -869,7 +895,11 @@ abstract class GameRenderer extends GameLoop {
 
                 // Чёткое внешнее кольцо зоны отражения, чтобы игрок видел дистанцию парирования
                 strokeStyle(withAlpha(C_GOLD, 70), 2.5f);
-                c.drawCircle(b.x, b.y, b.r + PLAYER_R + 30f, pStroke);
+                float reflectR = b.r + PLAYER_R + BossRules.REFLECT_MARGIN;
+                tmpRect.set(b.x - reflectR, b.y - reflectR, b.x + reflectR, b.y + reflectR);
+                for (int k = 0; k < 4; k++) {
+                    c.drawArc(tmpRect, 22f + k * 90f, 46f, false, pStroke);
+                }
 
                 // Кольцо парирования с 4 рисками
                 c.save();
@@ -891,7 +921,10 @@ abstract class GameRenderer extends GameLoop {
                 c.drawCircle(b.x, b.y, b.r * 0.48f, pFill);
 
                 // Текстовый бейдж [ОТРАЗИ]
-                textC(c, sPickupReflect, b.x, b.y - b.r * 1.75f, 18f, C_GOLD, tfDisplayBold, Paint.Align.CENTER);
+                if (bossSys.kind != BOSS_KIND_STRIKER || (b.timer > 0.32f && b.vy < 300f)) {
+                    float labelX = clamp(b.x, 62f, W - 62f);
+                    textC(c, sPickupReflect, labelX, b.y - b.r * 2.2f, 18f, C_GOLD, tfDisplayBold, Paint.Align.CENTER);
+                }
             } else if (b.kind == BULLET_SPIRAL) {
                 drawGlow(c, b.x, b.y, b.r * 3.2f, b.color, 150);
                 pFill.setColor(b.color);
@@ -1261,9 +1294,9 @@ abstract class GameRenderer extends GameLoop {
     }
 
     void drawObs(Canvas c, Obs o) {
-        if (o.warnTimer > 0f && o.y < 80f) {
-            float a = clamp(o.warnTimer / 0.85f, 0f, 1f);
-            float wy = insetTop + 92f;
+        if (!o.boss && o.warnTimer > 0f && o.y < 250f) {
+            float a = clamp((250f - o.y) / 100f, 0f, 1f) * Math.min(1f, o.warnTimer * 8f);
+            float wy = insetTop + 316f;
             pStroke.setStyle(Paint.Style.STROKE);
             pStroke.setColor(o.color);
             pStroke.setAlpha((int) (220f * a));
@@ -1880,6 +1913,17 @@ abstract class GameRenderer extends GameLoop {
     /** 4. T_ORANGE: Импульсный — Тяжёлый ракетный перехватчик с мощными форсажными факелами */
     void drawObsOrange(Canvas c, Obs o) {
         boolean boosting = o.burstPhase < 0.30f;
+        if (o.burstPhase > 0.73f) {
+            float charge = clamp((o.burstPhase - 0.73f) / 0.32f, 0f, 1f);
+            strokeStyle(C_ORANGE, 4f);
+            for (int i = 0; i < 3; i++) {
+                float y = o.y + o.r + 18f + 32f * i + charge * 26f;
+                pStroke.setAlpha((int) ((245 - 55 * i) * charge));
+                c.drawLine(o.x - 16f, y, o.x, y + 12f, pStroke);
+                c.drawLine(o.x + 16f, y, o.x, y + 12f, pStroke);
+            }
+            strokeReset();
+        }
         drawGlow(c, o.x, o.y, o.r * (boosting ? 3.2f : 2.6f), o.color, boosting ? 190 : 85);
 
         c.save();
@@ -2017,6 +2061,21 @@ abstract class GameRenderer extends GameLoop {
     /** 6. T_SPLIT: Делящийся — Нестабильный бинарный кристалл с электрическими дугами */
     void drawObsSplit(Canvas c, Obs o) {
         drawGlow(c, o.x, o.y, o.r * 2.7f, o.color, 125);
+        float remaining = o.splitY - o.y;
+        if (o.canSplit && remaining > 0f && remaining < o.baseVy * 0.45f) {
+            float reach = (105f + 55f * difficulty) * 0.32f;
+            float y = o.splitY + o.r * 0.18f;
+            strokeStyle(o.color, 3f);
+            pStroke.setAlpha((int) (200f - 140f * remaining / (o.baseVy * 0.45f)));
+            for (int side = -1; side <= 1; side += 2) {
+                float x = o.x + side * o.r * 0.38f;
+                float end = x + side * reach;
+                float bottom = y + o.baseVy * 1.10f * 0.32f;
+                c.drawLine(x, y, end, bottom, pStroke);
+                c.drawCircle(end, bottom, 7f, pStroke);
+            }
+            strokeReset();
+        }
 
         c.save();
         c.translate(o.x, o.y);
@@ -2088,14 +2147,14 @@ abstract class GameRenderer extends GameLoop {
     void drawObsMine(Canvas c, Obs o) {
         boolean armed = o.mineArmed;
         float fuseFrac = armed ? clamp(o.fuse / MINE_FUSE_TIME, 0f, 1f) : 0f;
-        float blinkFreq = armed ? (16f + fuseFrac * 35f) : 8f;
-        float blink = 0.5f + 0.5f * (float) Math.sin(time * blinkFreq);
+        float phase = armed ? fuseFrac * (12f + fuseFrac * 9f) : time * 8f;
+        float blink = 0.5f + 0.5f * (float) Math.sin(phase);
         int mineCol = armed ? mix(o.color, C_RED, fuseFrac) : o.color;
 
         drawGlow(c, o.x, o.y, o.r * (armed ? 3.2f : 2.6f), mineCol, armed ? 180 : 100);
 
         if (armed) {
-            float pulseRadar = (time * 2.5f) % 1f;
+            float pulseRadar = fuseFrac;
             pFill.setColor(withAlpha(C_RED, (int) (16f + 25f * blink * fuseFrac)));
             c.drawCircle(o.x, o.y, MINE_BLAST_R, pFill);
 
@@ -2107,6 +2166,11 @@ abstract class GameRenderer extends GameLoop {
             pStroke.setColor(withAlpha(C_RED, (int) (100f + 140f * blink)));
             pStroke.setStrokeWidth(2.5f + 1.5f * blink);
             c.drawCircle(o.x, o.y, MINE_BLAST_R, pStroke);
+            float r = MINE_BLAST_R;
+            tmpRect.set(o.x - r, o.y - r, o.x + r, o.y + r);
+            pStroke.setStrokeWidth(6f);
+            pStroke.setColor(mix(C_GOLD, C_RED, fuseFrac));
+            c.drawArc(tmpRect, -90f, 360f * (1f - fuseFrac), false, pStroke);
         }
 
         c.save();

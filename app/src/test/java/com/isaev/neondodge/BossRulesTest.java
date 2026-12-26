@@ -8,6 +8,30 @@ import static org.junit.Assert.assertTrue;
 
 public class BossRulesTest {
     @Test
+    public void pairedLensesKeepTheirSpacingAtBothWalls() {
+        assertEquals(261f, BossRules.lensCenter(0f, 156f, 1080f), 0.001f);
+        assertEquals(540f, BossRules.lensCenter(540f, 156f, 1080f), 0.001f);
+        assertEquals(819f, BossRules.lensCenter(1080f, 156f, 1080f), 0.001f);
+    }
+
+    @Test
+    public void vortexLeavesTwoOppositeGapsOnEveryVolley() {
+        for (boolean alternate : new boolean[]{true, false}) {
+            float axis = BossRules.ringAxis(540f, 1080f, alternate);
+            assertEquals(alternate ? 100f : 80f, axis, 0.001f);
+            int skipped = 0;
+            for (int i = 0; i < 32; i++) {
+                float angle = axis + i * 360f / 32;
+                if (BossRules.inRingGap(angle, axis)) skipped++;
+            }
+            assertEquals(6, skipped);
+            assertTrue(BossRules.inRingGap(axis - 180f, axis));
+            assertTrue(BossRules.inRingGap(axis + 360f, axis));
+            assertFalse(BossRules.inRingGap(axis + 90f, axis));
+        }
+    }
+
+    @Test
     public void hpGrowsEveryFourthStage() {
         assertEquals(3, BossRules.maxHpForStage(1));
         assertEquals(3, BossRules.maxHpForStage(4));

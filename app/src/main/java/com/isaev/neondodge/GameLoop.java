@@ -20,6 +20,12 @@ abstract class GameLoop extends GameSpawner {
         if (w <= 0 || h <= 0) {
             return;
         }
+        // A newly measured banner or rotation invalidates the previous touch map.
+        hitState = -1;
+        pressedId = B_NONE;
+        draggingOffset = scrollDragging = false;
+        draggingAudioSlider = B_NONE;
+        scrollVel = 0f;
         // Keep the portrait game field readable on tablets and landscape
         // windows: letterbox the 1080xvariable-height world instead of
         // stretching the menu into a narrow strip.
@@ -165,6 +171,7 @@ abstract class GameLoop extends GameSpawner {
             pauseGame();
         }
         draggingOffset = false;
+        draggingAudioSlider = B_NONE;
         pressedId = B_NONE;
         scrollDragging = false;
         progress.saveStats();
@@ -1108,8 +1115,9 @@ abstract class GameLoop extends GameSpawner {
         } else {
             bossWobble = 0f;
             boolean lockHorizontal = (bossSys.kind == BOSS_KIND_PRISM
-                    && bossSys.phase == BossSpec.PHASE_THREE
-                    && (bossLaserAimTimer > 0f || bossLaserFireTimer > 0f))
+                    && !bossLaserDual && (bossLaserFireTimer > 0f || (bossLaserAimTimer > 0f
+                    && (bossSys.phase == BossSpec.PHASE_THREE || bossLaserAimTimer <= BossRules.PRISM_LOCK))))
+                    || (bossSys.kind == BOSS_KIND_NEXUS && bossTurretTimer <= BossRules.TURRET_LOCK)
                     || (bossSys.kind == BOSS_KIND_VORTEX && bossRingTelegraphTimer > 0f);
             if (bossDashTimer <= 0f && !lockHorizontal) {
                 BossSpec spec = BossSpec.forKind(bossSys.kind);
@@ -1280,6 +1288,8 @@ abstract class GameLoop extends GameSpawner {
         bossGridFireTimer = 0f;
         bossGridPending = false;
         bossPullPulseTimer = 0f;
+        bossTurretTimer = 0.85f;
+        clearBossTelegraphs();
         explode(boss.x, boss.y, 50, boss.color);
         addScorePop(boss.x, boss.y + 40f, sBossConduitLinked, C_GOLD);
         clearBossBullets();
@@ -1321,7 +1331,7 @@ abstract class GameLoop extends GameSpawner {
                     bossLaserAimTimer -= dt;
                     if (!prismPhaseThree && !bossLaserDual) {
                         // Первую часть телеграфа прицел ведёт игрока, последние 0.34 с фиксируется для честного рывка.
-                        if (bossLaserAimTimer > 0.34f) {
+                        if (bossLaserAimTimer > BossRules.PRISM_LOCK) {
                             bossLaserTargetX = px;
                             bossLaserTargetY = py;
                         }
@@ -1375,8 +1385,9 @@ abstract class GameLoop extends GameSpawner {
                             bossLaserAngle = 62f;
                         } else if (bossLaserDual) {
                             bossLaserAngle = 90f;
-                            bossLaserX = clamp(px - 105f, boss.r + 30f, W - boss.r - 30f);
-                            bossLaserX2 = clamp(px + 105f, boss.r + 30f, W - boss.r - 30f);
+                            float center = BossRules.lensCenter(px, boss.r + 30f, W);
+                            bossLaserX = center - BossRules.LENS_OFFSET;
+                            bossLaserX2 = center + BossRules.LENS_OFFSET;
                         } else {
                             bossLaserTargetX = px;
                             bossLaserTargetY = py;
@@ -1434,7 +1445,8 @@ abstract class GameLoop extends GameSpawner {
                         bossRingCooldown = 4.6f;
                         bossRingPending = true;
                         bossRingTelegraphTimer = 0.85f;
-                        queueBossTelegraph(BossTelegraph.RING, boss.x, boss.y, 260f, 0.85f);
+                        bossRingAlternate = !bossRingAlternate;
+                        bossRingAxis = BossRules.ringAxis(boss.x, W, bossRingAlternate);
                         playSound(sndPower, 1.1f);
                     }
                 }
@@ -1517,8 +1529,9 @@ abstract class GameLoop extends GameSpawner {
                             b.x = boss.x;
                             b.y = boss.y + boss.r * 0.6f;
                             float side = blade % 2 == 0 ? -1f : 1f;
-                            b.vx = side * (280f + (bladeCount > 2 ? 70f : 0f));
-                            b.vy = 260f + (bladeCount > 2 ? (blade / 2) * 80f : 0f);
+                            // Две пары веером, чтобы внутренние клинки не прятались за внешними.
+                            b.vx = side * (blade >= 2 ? 145f : (strikerPhaseThree ? 350f : 280f));
+                            b.vy = blade >= 2 ? 365f : 260f;
                             b.r = 22f;
                             b.color = C_GOLD;
                             b.kind = BULLET_REFLECTABLE;
@@ -1534,8 +1547,12 @@ abstract class GameLoop extends GameSpawner {
                 boolean nexusPhaseThree = bossSys.phase == BossSpec.PHASE_THREE;
 
                 // Две орбитальные турели стреляют по игроку.
+                if (bossTurretTimer > BossRules.TURRET_LOCK) {
+                    bossTurretAngle += dt * 65f;
+                    turretTargetX = px;
+                    turretTargetY = py;
+                }
                 bossTurretTimer -= dt;
-                bossTurretAngle += dt * 65f;
                 if (bossTurretTimer <= 0f) {
                     bossTurretTimer = nexusPhaseThree ? 0.95f : 1.35f;
                     spawnNexusTurretShots(boss);
@@ -1640,15 +1657,12 @@ abstract class GameLoop extends GameSpawner {
     /** Кольцо Vortex: 32 пули и два честных разрыва, в которых можно переждать. */
     void spawnVortexRing(Obs boss) {
         final int count = 32;
-        final float gapHalf = 0.30f;
-        // Разрывы снизу и сверху: строго симметричны и совпадают с мятным телеграфом.
-        final float gapA = (float) (Math.PI * 0.5);
-        final float gapB = (float) (Math.PI * 1.5);
         float spd = BossRules.effectiveBulletSpeedForStage(
                 boss.bossStage, mode, bossSys.eliteTier) * 0.92f;
         for (int i = 0; i < count; i++) {
-            float a = (float) (i * Math.PI * 2.0 / count);
-            if (angleDistance(a, gapA) < gapHalf || angleDistance(a, gapB) < gapHalf) {
+            float degrees = bossRingAxis + i * 360f / count;
+            float a = (float) Math.toRadians(degrees);
+            if (BossRules.inRingGap(degrees, bossRingAxis)) {
                 continue;
             }
             BossBullet b = obtainBossBullet();
@@ -1667,11 +1681,6 @@ abstract class GameLoop extends GameSpawner {
         }
         explode(boss.x, boss.y, 24, C_MAGENTA);
         shake = 16f;
-    }
-
-    float angleDistance(float a, float b) {
-        float d = Math.abs(a - b) % (float) (Math.PI * 2);
-        return Math.min(d, (float) (Math.PI * 2) - d);
     }
 
     /** Золотое ядро Vortex: медленно идёт к игроку, его можно отразить. */
@@ -1703,7 +1712,7 @@ abstract class GameLoop extends GameSpawner {
         }
         if (bossBarrierFireTimer > 0f) {
             bossBarrierFireTimer = Math.max(0f, bossBarrierFireTimer - dt);
-            if (bossBarrierHitsPlayer(bossBarrierX1) || bossBarrierHitsPlayer(bossBarrierX2)) {
+            if (bossBarrierFireTimer > 0f && (bossBarrierHitsPlayer(bossBarrierX1) || bossBarrierHitsPlayer(bossBarrierX2))) {
                 hitLaser();
             }
         } else if (bossBarrierWarnTimer > 0f) {
@@ -1764,8 +1773,8 @@ abstract class GameLoop extends GameSpawner {
             float a = (float) Math.toRadians(bossTurretAngle + turret * 180f);
             float ox = boss.x + (float) Math.cos(a) * boss.r * 1.35f;
             float oy = boss.y + (float) Math.sin(a) * boss.r * 0.95f;
-            float dx = px - ox;
-            float dy = py - oy;
+            float dx = turretTargetX - ox;
+            float dy = turretTargetY - oy;
             float d = Math.max(1f, (float) Math.sqrt(dx * dx + dy * dy));
             BossBullet b = obtainBossBullet();
             if (b == null) {
@@ -1960,7 +1969,7 @@ abstract class GameLoop extends GameSpawner {
                 if (b.kind == BULLET_REFLECTABLE && !b.reflected && (invuln <= 0f || phaseTimer > 0f)) {
                     float d2 = dist2(b.x, b.y, px, py);
                     float hitDist = (b.r + PLAYER_R) * 0.76f;
-                    float reflectDist = b.r + PLAYER_R + 82f;
+                    float reflectDist = b.r + PLAYER_R + BossRules.REFLECT_MARGIN;
                     if (d2 > hitDist * hitDist && d2 <= reflectDist * reflectDist) {
                         b.reflected = true;
                         b.color = C_MINT;

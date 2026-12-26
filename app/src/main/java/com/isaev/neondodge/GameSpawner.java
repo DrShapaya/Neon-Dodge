@@ -348,7 +348,8 @@ abstract class GameSpawner extends GameAudio {
         bossGridPending = false;
         bossGridAlt = false;
         bossTurretAngle = 0f;
-        bossTurretTimer = 0f;
+        bossTurretTimer = 0.85f;
+        bossRingAlternate = false;
         bossMineTimer = 0f;
         bossSlowMoTimer = 0f;
         bossDeathTimer = 0f;
@@ -872,6 +873,7 @@ abstract class GameSpawner extends GameAudio {
         }
         revivePending = false;
         state = ST_OVER;
+        if (onRunChanged != null) onRunChanged.accept(false);
         overTime = 0f;
         explode(px, py, 70, C_CYAN);
         explode(px, py, 24, 0xFFFFFFFF);
@@ -958,7 +960,11 @@ abstract class GameSpawner extends GameAudio {
         return GameRules.titleIndexForRank(rank);
     }
 
+    // Keep the viewport fixed through pause, help and the revive offer.
+    java.util.function.Consumer<Boolean> onRunChanged;
+
     void startGame() {
+        if (onRunChanged != null) onRunChanged.accept(true);
         setKeepScreenOn(true);
         // Чередуем два лупа между забегами, чтобы длинная сессия не звучала одинаково.
         musicTrack = (musicTrack + 1) & 1;
@@ -1076,6 +1082,7 @@ abstract class GameSpawner extends GameAudio {
         }
         mode = progress.mode;
         state = ST_MENU;
+        if (onRunChanged != null) onRunChanged.accept(false);
         resumeTimer = 0f;
         exitArmed = 0f;
         pressedId = B_NONE;

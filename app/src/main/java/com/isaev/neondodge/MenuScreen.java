@@ -23,8 +23,8 @@ abstract class MenuScreen extends HudLayer {
      * висят на орбите вокруг сферы; наверху — ранг, неон и вывеска.
      */
     void layoutMenu() {
-        mFootY = worldH - insetBottom - 30f;
-        mSegCy = mFootY - 44f - 144f;
+        mFootY = worldH - insetBottom - 42f;
+        mSegCy = mFootY - 60f - 144f;
         float segTop = mSegCy - 144f;
         mTopBarY = insetTop + 80f;
         float room = segTop - (mTopBarY + 60f);
@@ -35,7 +35,7 @@ abstract class MenuScreen extends HudLayer {
         mPodScale = clamp(hero / 560f, 0.75f, 1f);
         mOrbitRy = 150f * mPodScale;
         mOrbitRx = 400f;
-        mHeroY = logoBottom + (hero - 560f * mPodScale) / 2f + 230f * mPodScale;
+        mHeroY = logoBottom + (hero - 560f * mPodScale) * 0.42f + 245f * mPodScale;
         mPlanetTop = Math.min(segTop - 120f, mHeroY + 210f * mPodScale);
     }
 
@@ -109,26 +109,13 @@ abstract class MenuScreen extends HudLayer {
         strokeReset();
     }
 
-    /**
-     * Яркость трубок логотипа. При запуске вывеска «зажигается» с мерцанием —
-     * единственная самостоятельная анимация меню; без системных анимаций
-     * логотип сразу горит ровно.
-     */
+    /** Плавное включение вывески без тёмных кадров. */
     float logoPower(float delay) {
         if (!ValueAnimator.areAnimatorsEnabled()) {
             return 1f;
         }
-        float t = time - delay;
-        if (t <= 0.15f) {
-            return 0f;
-        }
-        if (t >= 1.25f) {
-            return 1f;
-        }
-        // Псевдослучайные вспышки, к концу трубка горит всё чаще.
-        float n = (float) Math.sin(Math.floor(t * 18f) * 12.9898f) * 43758.547f;
-        n -= (float) Math.floor(n);
-        return n < 0.25f + t * 0.6f ? 1f : 0.08f;
+        float t = clamp((time - delay) / 0.65f, 0f, 1f);
+        return 0.58f + 0.42f * t * t * (3f - 2f * t);
     }
 
     void drawMenu(Canvas c) {
@@ -152,26 +139,10 @@ abstract class MenuScreen extends HudLayer {
         float zoneTop = row2 + 155f * mPodScale;
         float zoneBottom = mSegCy - 144f - 24f;
         float zoneCy = (zoneTop + zoneBottom) / 2f;
-        boolean playDown = pressed(B_PLAY);
         float breathe = 0.5f + 0.5f * (float) Math.sin(time * 3.5f);
-
-        // Мягкий фон без резкой рамки
-        box(c, l, zoneTop, r, zoneBottom, 40f,
-                playDown ? 0x225FF3FF : 0x085FF3FF, 0);
-        drawGlow(c, cx, zoneCy, (r - l) * 0.45f, C_CYAN, playDown ? 45 : (int) (18 + 18 * breathe));
-
-        float iconY = zoneCy - 34f;
-        drawGlow(c, cx, iconY, 110f, C_CYAN, (int) (80 + 70 * breathe));
-        strokeStyle(withAlpha(C_CYAN, (int) (60 + 50 * breathe)), 3f);
-        c.drawCircle(cx, iconY, 44f, pStroke);
-        strokeReset();
-        pFill.setColor(withAlpha(C_CYAN, (int) (20 + 20 * breathe)));
-        c.drawCircle(cx, iconY, 44f, pFill);
-        iconPlay(c, cx + 3f, iconY, 28f, withAlpha(0xFFFFFFFF, (int) (220 + 35 * breathe)));
-
-        textGlow(c, sTapStart, cx, zoneCy + 44f, 50f,
-                0xFFFFFFFF, withAlpha(C_CYAN, (int) (160 + 95 * breathe)), tfDisplayBold, 0.28f);
-        addHit(B_PLAY, l, zoneTop, r, zoneBottom);
+        float playHeight = Math.min(174f, zoneBottom - zoneTop - 20f);
+        primaryButton(c, B_PLAY, cx, zoneCy, r - l - 64f, playHeight,
+                sTapStart, C_CYAN, breathe);
 
         drawModePortals(c, l, r);
 
@@ -181,7 +152,7 @@ abstract class MenuScreen extends HudLayer {
         } else {
             long need = GameRules.rankThreshold(rank + 1) - progress.neonEarned;
             text(c, String.format(sRankToNext, rank + 1, fmt(need)),
-                    cx, mFootY, 28f, 0xFF6F8199, tfBold, Paint.Align.CENTER);
+                    cx, mFootY, 30f, UI_FOG, tfBold, Paint.Align.CENTER);
         }
     }
 
@@ -223,13 +194,15 @@ abstract class MenuScreen extends HudLayer {
         iconGear(c, gx, cy, 27f, 0xFFDFF5FF);
 
         String neon = fmt(progress.neon);
-        float nw = measure(neon, 40f, tfBlack) + 110f;
         float nr = gx - 61f - 22f;
+        float available = nr - chipR - 22f - 110f;
+        float neonSize = fitText(neon, 40f, available, tfBlack);
+        float nw = measure(neon, neonSize, tfBlack) + 110f;
         boolean nDown = pressed(B_WORKSHOP);
         box(c, nr - nw, cy - 61f, nr, cy + 61f, 61f, nDown ? UI_SURFACE_HI : UI_SURFACE,
                 0x59FFD75E);
         iconDiamond(c, nr - nw + 44f, cy, 20f, C_GOLD);
-        textC(c, neon, nr - nw + 76f, cy, 40f, 0xFFFFE9A6, tfBlack, Paint.Align.LEFT);
+        textC(c, neon, nr - nw + 76f, cy, neonSize, 0xFFFFE9A6, tfBlack, Paint.Align.LEFT);
         addHit(B_WORKSHOP, nr - nw, cy - 61f, nr, cy + 61f);
     }
 
@@ -368,9 +341,9 @@ abstract class MenuScreen extends HudLayer {
             boolean sel = i == mode;
             int mc = modeColor(i);
             boolean down = pressed(B_MODE + i);
-            tmpRect.set(cl, t, cr, t + h);
             if (sel) {
                 box(c, cl - 11f, t - 11f, cr + 11f, t + h + 11f, 61f, withAlpha(mc, 0x1A), 0);
+                tmpRect.set(cl, t, cr, t + h);
                 pShade.setShader(new LinearGradient(0f, t, 0f, t + h,
                         new int[]{mix(0xFF0A1028, mc, 0.25f), mix(0xFF0A1028, mc, 0.04f),
                                 0xFF0A1028},
@@ -404,12 +377,24 @@ abstract class MenuScreen extends HudLayer {
                 }
                 strokeReset();
             }
-            text(c, sModeNames[i], ccx, t + 170f, 36f, sel ? UI_INK : 0xFFC9D6E4,
+            if (sel) {
+                float x = cr - 43f;
+                float y = t + 43f;
+                pFill.setColor(mc);
+                c.drawCircle(x, y, 22f, pFill);
+                strokeStyle(UI_ON_ACCENT, 5f);
+                c.drawLine(x - 11f, y, x - 3f, y + 8f, pStroke);
+                c.drawLine(x - 3f, y + 8f, x + 12f, y - 9f, pStroke);
+                strokeReset();
+            }
+            float titleSize = fitText(sModeNames[i], 36f, w - 24f, tfDisplayBold);
+            text(c, sModeNames[i], ccx, t + 170f, titleSize, sel ? UI_INK : 0xFFC9D6E4,
                     tfDisplayBold, Paint.Align.CENTER);
             int best = progress.bestForMode(i);
             String rec = best > 0 ? fmt(best)
                     : (i == Progress.MODE_ZEN ? sModeNoLose : sModeNoRecord);
-            text(c, rec, ccx, t + 222f, 30f, sel ? mix(mc, 0xFFFFFFFF, 0.5f) : 0xFF7E8FA6,
+            float recSize = fitText(rec, 32f, w - 34f, tfBold);
+            text(c, rec, ccx, t + 226f, recSize, sel ? mix(mc, 0xFFFFFFFF, 0.5f) : UI_FOG,
                     tfBold, Paint.Align.CENTER);
             addHit(B_MODE + i, cl, t, cr, t + h);
         }
@@ -653,10 +638,13 @@ abstract class MenuScreen extends HudLayer {
     /** Кнопка «назад», заголовок; возвращает верх области содержимого. */
     float drawHeader(Canvas c, String title) {
         float cy = insetTop + 84f;
-        float bx = UI_PAD + 40f;
-        roundButton(c, B_BACK, bx, cy, 40f);
-        iconChevron(c, bx - 3f, cy, 13f, UI_INK, true);
-        textC(c, title, bx + 70f, cy, 42f, UI_INK, tfDisplayBold, Paint.Align.LEFT);
+        float bx = UI_PAD + 54f;
+        roundButton(c, B_BACK, bx, cy, 54f);
+        iconChevron(c, bx - 3f, cy, 17f, UI_INK, true);
+        float start = bx + 84f;
+        float end = W - UI_PAD;
+        if (state == ST_WORKSHOP || state == ST_SKINS) end -= measure(fmt(progress.neon), 27f, tfBlack) + 108f;
+        textC(c, title, start, cy, fitText(title, 42f, end - start, tfDisplayBold), UI_INK, tfDisplayBold, Paint.Align.LEFT);
         return cy + 70f;
     }
 

@@ -1,7 +1,7 @@
 package com.isaev.neondodge;
 
 import android.annotation.SuppressLint;
-import android.annotation.TargetApi;
+import androidx.annotation.RequiresApi;
 import android.app.Activity;
 import android.content.Context;
 import android.graphics.Insets;
@@ -16,9 +16,7 @@ import android.window.OnBackInvokedDispatcher;
 import android.content.res.Configuration;
 import android.os.LocaleList;
 import android.graphics.Color;
-import android.widget.LinearLayout;
-import com.yandex.mobile.ads.banner.BannerAdSize;
-import com.yandex.mobile.ads.banner.BannerAdView;
+import android.widget.FrameLayout;
 import com.yandex.mobile.ads.common.AdRequest;
 import com.yandex.mobile.ads.common.YandexAds;
 import com.yandex.mobile.ads.rewarded.Reward;
@@ -34,19 +32,12 @@ import java.util.Locale;
 public class MainActivity extends Activity {
 
     private GameView game;
-    private BannerAdView banner;
+    private BannerStrip banner;
     private RewardedAdLoader rewardedLoader;
     private RewardedAd rewardedAd;
     private boolean rewardedShowing;
-    private boolean adsReady;
-    /** Ширина, под которую уже запрошен баннер: при повороте он перезагружается. */
-    private int bannerLoadedWidth = -1;
-
     private static final String BANNER_AD_UNIT_ID = "R-M-20265890-3";
     private static final String REWARDED_AD_UNIT_ID = "R-M-20265890-2";
-    // One fixed row keeps the game viewport identical in menu, gameplay and
-    // Game Over; adaptive sticky creatives can otherwise change their height.
-    private static final int BANNER_HEIGHT_DP = 56;
 
     @Override
     protected void attachBaseContext(Context newBase) {
@@ -58,11 +49,7 @@ public class MainActivity extends Activity {
     private static Context withLocale(Context context, String tag) {
         Locale locale = Locale.forLanguageTag(tag == null || tag.isEmpty() ? "ru" : tag);
         Configuration config = new Configuration(context.getResources().getConfiguration());
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
-            config.setLocales(new LocaleList(locale));
-        } else {
-            config.setLocale(locale);
-        }
+        config.setLocales(new LocaleList(locale));
         return context.createConfigurationContext(config);
     }
 
@@ -76,76 +63,55 @@ public class MainActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         game = new GameView(this);
+        if (savedInstanceState != null && savedInstanceState.getBoolean("settings_open")) {
+            game.go(GameCore.ST_SETTINGS);
+            game.scrollY = savedInstanceState.getFloat("settings_scroll");
+        }
 
-        // Fixed banner gets its own row, so it never covers the game controls.
-        // The game keeps all of its existing coordinate system in the remaining space.
-        LinearLayout root = new LinearLayout(this);
-        root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(Color.BLACK);
-        banner = new BannerAdView(this);
-        root.addView(banner, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                dpToPx(BANNER_HEIGHT_DP)));
-        banner.addOnLayoutChangeListener((v, left, top, right, bottom,
-                                          oldLeft, oldTop, oldRight, oldBottom) -> {
-            int width = right - left;
-            if (adsReady && width > 0 && width != bannerLoadedWidth) {
-                loadBanner();
-            }
-        });
-        root.addView(game, new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        FrameLayout root = new FrameLayout(this);
+        root.setBackgroundColor(Color.rgb(5, 7, 15));
+        root.addView(game);
+        banner = new BannerStrip(this, game, BANNER_AD_UNIT_ID);
+        root.addView(banner, FrameLayout.LayoutParams.MATCH_PARENT, banner.zoneHeight);
+        game.onRunChanged = banner::setRunning;
         setContentView(root);
         applyImmersiveMode();
         registerBackHandler();
 
-        // Баннер — отдельная строка сверху: системный top-inset применяем к root,
-        // игре достаётся только нижний отступ. Иначе статус-бар учитывался дважды.
         root.setOnApplyWindowInsetsListener((v, insets) -> {
-            int top;
-            int bottom;
+            int left, top, right, bottom;
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-                Insets i = insets.getInsets(
-                        WindowInsets.Type.systemBars() | WindowInsets.Type.displayCutout());
+                Insets i = insets.getInsets(WindowInsets.Type.displayCutout());
+                left = i.left;
+                right = i.right;
                 top = i.top;
                 bottom = i.bottom;
             } else {
+                left = insets.getSystemWindowInsetLeft();
+                right = insets.getSystemWindowInsetRight();
                 top = insets.getSystemWindowInsetTop();
                 bottom = insets.getSystemWindowInsetBottom();
             }
-            v.setPadding(0, top, 0, 0);
-            game.setSafeInsets(0, bottom);
+            v.setPadding(left, 0, right, bottom);
+            banner.setSafeTop(top);
             return insets;
         });
         root.requestApplyInsets();
 
-        YandexAds.initialize(this, () -> {
-            adsReady = true;
-            loadBanner();
+        YandexAds.initialize(this, () -> runOnUiThread(() -> {
+            if (isFinishing() || isDestroyed()) return;
+            banner.initialize();
             loadRewarded();
-        });
+        }));
     }
 
-    private void loadBanner() {
-        if (banner == null || isFinishing()) {
-            return;
+    @Override
+    protected void onSaveInstanceState(Bundle outState) {
+        super.onSaveInstanceState(outState);
+        if (game.state == GameCore.ST_SETTINGS) {
+            outState.putBoolean("settings_open", true);
+            outState.putFloat("settings_scroll", game.scrollY);
         }
-        int widthPx = banner.getWidth();
-        if (widthPx <= 0) {
-            widthPx = getResources().getDisplayMetrics().widthPixels;
-        }
-        if (widthPx == bannerLoadedWidth) {
-            return;
-        }
-        bannerLoadedWidth = widthPx;
-        int widthDp = Math.max(1, Math.round(widthPx
-                / getResources().getDisplayMetrics().density));
-        banner.setAdSize(BannerAdSize.fixed(this, widthDp, BANNER_HEIGHT_DP));
-        banner.loadAd(new AdRequest.Builder(BANNER_AD_UNIT_ID).build());
-    }
-
-    private int dpToPx(int dp) {
-        return Math.max(1, Math.round(dp * getResources().getDisplayMetrics().density));
     }
 
     private void loadRewarded() {
@@ -175,6 +141,7 @@ public class MainActivity extends Activity {
         }
         final RewardedAd ad = rewardedAd;
         rewardedShowing = true;
+        banner.setFullscreen(true);
         ad.setAdEventListener(new RewardedAdEventListener() {
             @Override
             public void onAdShown() {
@@ -183,6 +150,7 @@ public class MainActivity extends Activity {
             @Override
             public void onAdFailedToShow(AdError error) {
                 rewardedShowing = false;
+                banner.setFullscreen(false);
                 rewardedAd = null;
                 loadRewarded();
                 game.showAdLoadingMessage();
@@ -191,6 +159,7 @@ public class MainActivity extends Activity {
             @Override
             public void onAdDismissed() {
                 rewardedShowing = false;
+                banner.setFullscreen(false);
                 if (rewardedAd == ad) {
                     rewardedAd = null;
                 }
@@ -217,6 +186,11 @@ public class MainActivity extends Activity {
     private void applyImmersiveMode() {
         Window window = getWindow();
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
+            WindowManager.LayoutParams params = window.getAttributes();
+            if (params.layoutInDisplayCutoutMode != WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS) {
+                params.layoutInDisplayCutoutMode = WindowManager.LayoutParams.LAYOUT_IN_DISPLAY_CUTOUT_MODE_ALWAYS;
+                window.setAttributes(params);
+            }
             window.setDecorFitsSystemWindows(false);
             WindowInsetsController controller = window.getInsetsController();
             if (controller != null) {
@@ -246,6 +220,7 @@ public class MainActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
+        banner.setResumed(true);
         if (game != null) {
             game.onHostResume();
         }
@@ -253,6 +228,7 @@ public class MainActivity extends Activity {
 
     @Override
     protected void onPause() {
+        banner.setResumed(false);
         if (game != null) {
             game.onHostPause();
         }
@@ -263,7 +239,7 @@ public class MainActivity extends Activity {
     protected void onDestroy() {
         if (banner != null) {
             banner.destroy();
-            banner = null;
+            game.onRunChanged = null;
         }
         if (rewardedAd != null) {
             rewardedAd.setAdEventListener(null);
@@ -299,7 +275,7 @@ public class MainActivity extends Activity {
         private BackHandler33() {
         }
 
-        @TargetApi(Build.VERSION_CODES.TIRAMISU)
+        @RequiresApi(Build.VERSION_CODES.TIRAMISU)
         static void register(Activity activity, Runnable handler) {
             activity.getOnBackInvokedDispatcher().registerOnBackInvokedCallback(
                     OnBackInvokedDispatcher.PRIORITY_DEFAULT,

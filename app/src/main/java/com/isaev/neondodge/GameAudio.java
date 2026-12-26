@@ -8,7 +8,6 @@ import android.media.MediaPlayer;
 import android.media.SoundPool;
 import android.os.VibrationEffect;
 import android.os.Vibrator;
-import android.os.Build;
 
 /** Звуки, музыка, аудиофокус и вибрация. */
 abstract class GameAudio extends GameResources {
@@ -89,34 +88,23 @@ abstract class GameAudio extends GameResources {
         if (audioManager == null) {
             return true;
         }
-        int result;
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-            if (audioFocusRequest == null) {
-                audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
-                        .setAudioAttributes(new AudioAttributes.Builder()
-                                .setUsage(AudioAttributes.USAGE_GAME)
-                                .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
-                                .build())
-                        .setOnAudioFocusChangeListener(change -> {
-                            if (change == AudioManager.AUDIOFOCUS_LOSS
-                                    || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
-                                pauseMusic();
-                            } else if (change == AudioManager.AUDIOFOCUS_GAIN && musicOn) {
-                                startMusicIfEnabled();
-                            }
-                        })
-                        .build();
-            }
-            result = audioManager.requestAudioFocus(audioFocusRequest);
-        } else {
-            result = audioManager.requestAudioFocus(change -> {
-                if (change <= 0) {
-                    pauseMusic();
-                } else if (musicOn) {
-                    startMusicIfEnabled();
-                }
-            }, AudioManager.STREAM_MUSIC, AudioManager.AUDIOFOCUS_GAIN);
+        if (audioFocusRequest == null) {
+            audioFocusRequest = new AudioFocusRequest.Builder(AudioManager.AUDIOFOCUS_GAIN)
+                    .setAudioAttributes(new AudioAttributes.Builder()
+                            .setUsage(AudioAttributes.USAGE_GAME)
+                            .setContentType(AudioAttributes.CONTENT_TYPE_MUSIC)
+                            .build())
+                    .setOnAudioFocusChangeListener(change -> {
+                        if (change == AudioManager.AUDIOFOCUS_LOSS
+                                || change == AudioManager.AUDIOFOCUS_LOSS_TRANSIENT) {
+                            pauseMusic();
+                        } else if (change == AudioManager.AUDIOFOCUS_GAIN && musicOn) {
+                            startMusicIfEnabled();
+                        }
+                    })
+                    .build();
         }
+        int result = audioManager.requestAudioFocus(audioFocusRequest);
         audioFocusHeld = result == AudioManager.AUDIOFOCUS_REQUEST_GRANTED;
         return audioFocusHeld;
     }
@@ -125,7 +113,7 @@ abstract class GameAudio extends GameResources {
         if (!audioFocusHeld || audioManager == null) {
             return;
         }
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && audioFocusRequest != null) {
+        if (audioFocusRequest != null) {
             audioManager.abandonAudioFocusRequest(audioFocusRequest);
         }
         audioFocusHeld = false;
